@@ -220,11 +220,11 @@
       </button>
 
       <div id="chart-accordion-body" class="mt-2 space-y-2.5 hidden">
-        <!-- Live FAA Airport & Plate Lookup (via AviationAPI) -->
+        <!-- FAA Airport & Plate Lookup (charts.json, built weekly from the d-TPP Metafile) -->
         <div class="p-2.5 rounded-xl bg-slate-900/70 border border-emerald-500/30 space-y-2">
           <div class="flex items-center justify-between">
-            <span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">FAA Chart Lookup (Live API)</span>
-            <span class="text-[9px] font-mono-tech text-slate-400">AviationAPI</span>
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">FAA Chart Lookup</span>
+            <span id="apt-cycle-badge" class="text-[9px] font-mono-tech text-slate-400">d-TPP</span>
           </div>
           <div class="flex gap-1.5">
             <input id="apt-lookup-input" type="text" maxlength="4" placeholder="DTW, ORD, LAX..." value="DTW" class="flex-1 bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono-tech uppercase text-white outline-none focus:border-emerald-400" />
@@ -235,8 +235,11 @@
           <p id="apt-lookup-status" class="text-[10px] text-slate-400 leading-snug">Enter a 3- or 4-letter US airport ID to pull current d-TPP plates.</p>
           <select id="apt-chart-select" class="hidden w-full bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-slate-100 outline-none focus:border-emerald-400"></select>
           <div id="apt-chart-actions" class="hidden flex gap-1.5">
-            <button id="apt-open-plate-btn" type="button" class="flex-1 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-semibold transition-colors">
-              Open in 2D Viewer
+            <button id="apt-load-3d-btn" type="button" class="flex-1 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-semibold transition-colors">
+              Load onto 3D
+            </button>
+            <button id="apt-open-plate-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-semibold transition-colors">
+              2D
             </button>
             <button id="apt-drape-plate-btn" type="button" class="flex-1 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-semibold transition-colors" title="Download the plate and place it on the 3D terrain">
               Drape on 3D
@@ -3319,91 +3322,100 @@
       chev.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
     });
 
-    // Live FAA Airport & Plate Lookup (AviationAPI wrapper over d-TPP Metafile)
+    // FAA Airport & Plate Lookup, backed by charts.json (built by scripts/update_charts.py)
+    let chartsIndexPromise = null;
+    function loadChartsIndex() {
+      if (!chartsIndexPromise) {
+        chartsIndexPromise = fetch('charts.json', { cache: 'no-cache' })
+          .then(res => {
+            if (!res.ok) throw new Error(`charts.json HTTP ${res.status}`);
+            return res.json();
+          })
+          .then(idx => {
+            const badge = document.getElementById('apt-cycle-badge');
+            if (badge && idx.cycle) {
+              badge.textContent = `d-TPP ${idx.cycle}`;
+              badge.title = `Valid ${idx.from_date || ''} to ${idx.to_date || ''}`.trim();
+            }
+            return idx;
+          })
+          .catch(err => {
+            chartsIndexPromise = null; // allow a retry on the next lookup
+            throw err;
+          });
+      }
+      return chartsIndexPromise;
+    }
+
     let fetchedCharts = [];
     async function fetchAirportCharts() {
       const rawApt = document.getElementById('apt-lookup-input').value.trim().toUpperCase();
-      const apt = rawApt.length === 4 && rawApt.startsWith('K') ? rawApt.slice(1) : rawApt;
       const statusEl = document.getElementById('apt-lookup-status');
       const selectEl = document.getElementById('apt-chart-select');
       const actionsEl = document.getElementById('apt-chart-actions');
 
-      if (!apt || apt.length < 3) {
-        statusEl.textContent = 'Enter a valid 3- or 4-letter US airport identifier (e.g. DTW, ORD).';
+      if (!rawApt || rawApt.length < 3) {
+        statusEl.textContent = 'Enter a valid 3- or 4-letter US airport identifier (e.g. DTW, KORD).';
         statusEl.className = 'text-[10px] text-rose-300 leading-snug';
         return;
       }
 
-      statusEl.textContent = `Fetching current FAA plates for ${apt}...`;
+      statusEl.textContent = `Looking up current FAA plates for ${rawApt}...`;
       statusEl.className = 'text-[10px] text-sky-300 leading-snug';
       selectEl.classList.add('hidden');
       actionsEl.classList.add('hidden');
 
       try {
-        const targetUrl = `https://api.aviationapi.com/v1/charts?apt=${encodeURIComponent(apt)}`;
-        const candidates = [
-          { label: 'direct', url: targetUrl },
-          { label: 'corsproxy.io', url: `https://corsproxy.io/?${encodeURIComponent(targetUrl)}` },
-          { label: 'allorigins', url: `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}` }
-        ];
+        const idx = await loadChartsIndex();
+        const airports = idx.airports || {};
+        let apt = rawApt;
+        if (!airports[apt] && idx.icao && idx.icao[apt]) apt = idx.icao[apt];
+        if (!airports[apt] && apt.length === 4 && apt.startsWith('K')) apt = apt.slice(1);
+        const rows = airports[apt] || [];
 
-        let data = null;
-        let lastErr = null;
-        for (const c of candidates) {
-          try {
-            const res = await fetch(c.url);
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            data = await res.json();
-            if (data && typeof data === 'object') break;
-          } catch (e) {
-            lastErr = e;
-          }
-        }
-        if (!data) throw lastErr || new Error('All endpoints failed');
-
-        const list = data[apt] || data[`K${apt}`] || Object.values(data)[0] || [];
-        if (!list.length) {
-          statusEl.textContent = `No d-TPP charts found for ${apt}.`;
+        if (!rows.length) {
+          statusEl.textContent = `No d-TPP charts found for ${rawApt} in cycle ${idx.cycle || '?'}.`;
           statusEl.className = 'text-[10px] text-amber-300 leading-snug';
           return;
         }
 
-        // Prioritize Instrument Approach Procedures (IAP), then DPs/STARs/APD
-        const order = { IAP: 1, APD: 2, DP: 3, STAR: 4, ODP: 5 };
-        fetchedCharts = [...list].sort((a, b) => (order[a.chart_code] || 9) - (order[b.chart_code] || 9));
+        const base = idx.base_url || `https://aeronav.faa.gov/d-tpp/${idx.cycle}/`;
+        const list = rows.map(([chart_code, chart_name, pdf_name]) => ({
+          faa_ident: apt,
+          chart_code,
+          chart_name,
+          pdf_path: base + pdf_name
+        }));
+
+        // Approaches first, then airport diagram, departures, arrivals, the rest
+        const order = { IAP: 1, APD: 2, DP: 3, ODP: 4, STAR: 5, STR: 5, MIN: 6 };
+        fetchedCharts = list
+          .map((c, i) => ({ c, i }))
+          .sort((a, b) => ((order[a.c.chart_code] || 9) - (order[b.c.chart_code] || 9)) || (a.i - b.i))
+          .map(x => x.c);
 
         selectEl.innerHTML = '';
-        fetchedCharts.forEach((c, idx) => {
-          const label = `[${c.chart_code || 'CHART'}] ${c.chart_name || 'Procedure'}`;
-          selectEl.add(new Option(label, String(idx)));
+        fetchedCharts.forEach((c, i) => {
+          selectEl.add(new Option(`[${c.chart_code || 'CHART'}] ${c.chart_name || 'Procedure'}`, String(i)));
         });
 
         selectEl.classList.remove('hidden');
         actionsEl.classList.remove('hidden');
-        const firstUrl = fetchedCharts[0].pdf_path || '#';
-        document.getElementById('apt-external-link').href = firstUrl;
+        document.getElementById('apt-external-link').href = fetchedCharts[0].pdf_path;
 
-        statusEl.textContent = `Loaded ${fetchedCharts.length} plates for ${apt}. Select a procedure below.`;
+        statusEl.textContent = `Loaded ${fetchedCharts.length} plates for ${apt} (cycle ${idx.cycle}). Pick one and load it onto the 3D scene.`;
         statusEl.className = 'text-[10px] text-emerald-300 leading-snug';
       } catch (err) {
-        statusEl.textContent = `Could not reach AviationAPI (${err.message}). Try uploading a downloaded PDF below.`;
+        statusEl.textContent = `Could not load the chart index (${err.message}). Try uploading a downloaded PDF below.`;
         statusEl.className = 'text-[10px] text-rose-300 leading-snug';
       }
     }
 
-    document.getElementById('apt-lookup-btn').addEventListener('click', fetchAirportCharts);
-    document.getElementById('apt-lookup-input').addEventListener('keydown', e => {
-      if (e.key === 'Enter') fetchAirportCharts();
-    });
-    document.getElementById('apt-chart-select').addEventListener('change', e => {
-      const item = fetchedCharts[Number(e.target.value)];
-      if (item && item.pdf_path) {
-        document.getElementById('apt-external-link').href = item.pdf_path;
-      }
-    });
-    document.getElementById('apt-open-plate-btn').addEventListener('click', () => {
-      const item = fetchedCharts[Number(document.getElementById('apt-chart-select').value)];
-      if (!item || !item.pdf_path) return;
+    function selectedChart() {
+      return fetchedCharts[Number(document.getElementById('apt-chart-select').value)];
+    }
+
+    function openPlateIn2D(item) {
       document.getElementById('plate-viewer-img').classList.add('hidden');
       const iframe = document.getElementById('plate-viewer-pdf');
       iframe.src = item.pdf_path;
@@ -3411,8 +3423,70 @@
       document.getElementById('plate-viewer-title').textContent = `${item.faa_ident || ''} ${item.chart_name || 'FAA Plate'}`.trim();
       document.getElementById('toggle-plate-drawer-btn').classList.remove('hidden');
       document.getElementById('plate-viewer-drawer').classList.remove('hidden');
-    });
+    }
 
+    // aeronav.faa.gov doesn't send CORS headers, so the browser can't read the PDF
+    // bytes directly. Try direct first (in case that changes), then public proxies.
+    async function fetchPlatePdfBytes(url) {
+      const candidates = [
+        url,
+        `https://corsproxy.io/?url=${encodeURIComponent(url)}`,
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`
+      ];
+      let lastErr = null;
+      for (const u of candidates) {
+        try {
+          const res = await fetch(u);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const buf = new Uint8Array(await res.arrayBuffer());
+          // "%PDF" magic bytes; proxies sometimes return an HTML error page with 200
+          if (buf.length > 4 && buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46) return buf;
+          throw new Error('response was not a PDF');
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      throw lastErr || new Error('all sources failed');
+    }
+
+    async function loadSelectedPlateOnto3D() {
+      const item = selectedChart();
+      if (!item || !item.pdf_path) return;
+      const statusEl = document.getElementById('apt-lookup-status');
+      const btn = document.getElementById('apt-load-3d-btn');
+      const name = `${item.faa_ident} ${item.chart_name}`.trim();
+      statusEl.textContent = `Downloading ${name}...`;
+      statusEl.className = 'text-[10px] text-sky-300 leading-snug';
+      btn.disabled = true;
+      try {
+        const bytes = await fetchPlatePdfBytes(item.pdf_path);
+        await loadPlatePdf(bytes, name);
+        statusEl.textContent = `${name} is on the 3D ground plane. Use the controls below to align it.`;
+        statusEl.className = 'text-[10px] text-emerald-300 leading-snug';
+      } catch (err) {
+        openPlateIn2D(item);
+        statusEl.textContent = `Couldn't download the PDF into the page (${err.message}). It's open in the 2D viewer; save it with PDF ↗ and upload it below.`;
+        statusEl.className = 'text-[10px] text-amber-300 leading-snug';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById('apt-lookup-btn').addEventListener('click', fetchAirportCharts);
+    document.getElementById('apt-lookup-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') fetchAirportCharts();
+    });
+    document.getElementById('apt-chart-select').addEventListener('change', () => {
+      const item = selectedChart();
+      if (item && item.pdf_path) document.getElementById('apt-external-link').href = item.pdf_path;
+    });
+    document.getElementById('apt-open-plate-btn').addEventListener('click', () => {
+      const item = selectedChart();
+      if (item && item.pdf_path) openPlateIn2D(item);
+    });
+    document.getElementById('apt-load-3d-btn').addEventListener('click', loadSelectedPlateOnto3D);
+
+    // Render page 1 of a plate PDF onto the 3D ground plane and hand it to the Real Terrain drape
     async function loadPlatePdf(bytes, name) {
       const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
       const page = await pdf.getPage(1);
@@ -3435,20 +3509,14 @@
       const statusEl = document.getElementById('apt-lookup-status');
       statusEl.textContent = 'Downloading plate PDF…';
       statusEl.className = 'text-[10px] text-sky-300 leading-snug';
-      const url = item.pdf_path;
-      const candidates = [url, `https://corsproxy.io/?${encodeURIComponent(url)}`, `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`];
-      for (const c of candidates) {
-        try {
-          const res = await fetch(c);
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const bytes = new Uint8Array(await res.arrayBuffer());
-          await loadPlatePdf(bytes, `${item.faa_ident || ''} ${item.chart_name || 'FAA Plate'}`.trim());
-          statusEl.textContent = plateGeo ? plateGeo.status : 'Plate loaded.';
-          statusEl.className = 'text-[10px] text-emerald-300 leading-snug';
-          if (currentStage !== 'terrain') switchStage('terrain');
-          return;
-        } catch (e) { /* try next */ }
-      }
+      try {
+        const bytes = await fetchPlatePdfBytes(item.pdf_path);
+        await loadPlatePdf(bytes, `${item.faa_ident || ''} ${item.chart_name || 'FAA Plate'}`.trim());
+        statusEl.textContent = plateGeo ? plateGeo.status : 'Plate loaded.';
+        statusEl.className = 'text-[10px] text-emerald-300 leading-snug';
+        if (currentStage !== 'terrain') switchStage('terrain');
+        return;
+      } catch (e) { /* fall through to the message below */ }
       statusEl.textContent = 'Could not download the PDF (CORS). Use “PDF ↗”, save it, then upload it below.';
       statusEl.className = 'text-[10px] text-rose-300 leading-snug';
     });
