@@ -191,11 +191,11 @@
       </button>
 
       <div id="chart-accordion-body" class="mt-2 space-y-2.5 hidden">
-        <!-- FAA Airport & Plate Lookup (charts.json, built weekly from the d-TPP Metafile) -->
+        <!-- Live FAA Airport & Plate Lookup (via AviationAPI) -->
         <div class="p-2.5 rounded-xl bg-slate-900/70 border border-emerald-500/30 space-y-2">
           <div class="flex items-center justify-between">
-            <span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">FAA Chart Lookup</span>
-            <span id="apt-cycle-badge" class="text-[9px] font-mono-tech text-slate-400">d-TPP</span>
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">FAA Chart Lookup (Live API)</span>
+            <span class="text-[9px] font-mono-tech text-slate-400">AviationAPI</span>
           </div>
           <div class="flex gap-1.5">
             <input id="apt-lookup-input" type="text" maxlength="4" placeholder="DTW, ORD, LAX..." value="DTW" class="flex-1 bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono-tech uppercase text-white outline-none focus:border-emerald-400" />
@@ -206,11 +206,8 @@
           <p id="apt-lookup-status" class="text-[10px] text-slate-400 leading-snug">Enter a 3- or 4-letter US airport ID to pull current d-TPP plates.</p>
           <select id="apt-chart-select" class="hidden w-full bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-slate-100 outline-none focus:border-emerald-400"></select>
           <div id="apt-chart-actions" class="hidden flex gap-1.5">
-            <button id="apt-load-3d-btn" type="button" class="flex-1 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-semibold transition-colors">
-              Load onto 3D
-            </button>
-            <button id="apt-open-plate-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-semibold transition-colors">
-              2D
+            <button id="apt-open-plate-btn" type="button" class="flex-1 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-semibold transition-colors">
+              Open in 2D Viewer
             </button>
             <a id="apt-external-link" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-medium transition-colors flex items-center">
               PDF ↗
@@ -510,7 +507,7 @@
     const state = {
       dep: { std200: true, diverse: true, turn400: true, odp: true },
       enr: { mea: true, moca: true, mca: true, mra: true, terrain: true },
-      hold: { entry: 'direct', buffer: true, sector: true },
+      hold: { entry: 'direct', showAllEntries: true, buffer: true, sector: true },
       app: { ils: true, lpv: false, lnav: true, circling: false, missed: true, cat: 'A' }
     };
     const CAT_RADII = { A: 1.3, B: 1.5, C: 1.7 };
@@ -1172,10 +1169,10 @@
       return new THREE.CatmullRomCurve3(pts, true);
     }
 
-    function getHoldingEntryPoints() {
+    function getHoldingEntryPoints(entryType = state.hold.entry) {
       const y = altToY(600);
       const leg = 16, r = 6.5;
-      if (state.hold.entry === 'direct') {
+      if (entryType === 'direct') {
         return [
           new THREE.Vector3(-22, y, -6),
           new THREE.Vector3(-10, y, -3),
@@ -1187,7 +1184,7 @@
           new THREE.Vector3(-leg, y, 0),
           new THREE.Vector3(0, y, 0)
         ];
-      } else if (state.hold.entry === 'teardrop') {
+      } else if (entryType === 'teardrop') {
         return [
           new THREE.Vector3(16, y, -12),
           new THREE.Vector3(8, y, -6),
@@ -1247,25 +1244,25 @@
           { id: 'teardrop', start: Math.PI * 1.11, len: Math.PI * 0.39, color: 0x0ea5e9, label: 'TEARDROP 70°' },
           { id: 'parallel', start: Math.PI * 1.5, len: Math.PI * 0.61, color: 0xf59e0b, label: 'PARALLEL 110°' }
         ];
-        sectors.forEach(s => {
-          const isAct = state.hold.entry === s.id;
-          const pie = new THREE.Mesh(
-            new THREE.CircleGeometry(14, 32, s.start, s.len),
-            new THREE.MeshBasicMaterial({
-              color: s.color, transparent: true,
-              opacity: isAct ? 0.32 : 0.08, side: THREE.DoubleSide, depthWrite: false
-            })
-          );
-          pie.rotation.x = -Math.PI / 2;
-          pie.position.set(0, y - 0.1, 0);
-          root.add(pie);
-        });
-      }
-
-      // Active Entry Path Highlight
-      const entryColor = state.hold.entry === 'direct' ? 0x34d399 : (state.hold.entry === 'teardrop' ? 0x38bdf8 : 0xfbbf24);
-      const entryCurve = new THREE.CatmullRomCurve3(getHoldingEntryPoints());
-      root.add(buildLine(entryCurve.getPoints(48), entryColor, true));
+      // Active Entry Path Highlight (or all 3 entries simultaneously)
+      const entryMeta = [
+        { id: 'direct', color: 0x34d399, label: 'DIRECT ENTRY', lx: -22, lz: -6 },
+        { id: 'teardrop', color: 0x38bdf8, label: 'TEARDROP ENTRY', lx: 16, lz: -12 },
+        { id: 'parallel', color: 0xfbbf24, label: 'PARALLEL ENTRY', lx: 18, lz: 10 }
+      ];
+      entryMeta.forEach(em => {
+        const isAct = state.hold.entry === em.id;
+        if (!state.hold.showAllEntries && !isAct) return;
+        const entryCurve = new THREE.CatmullRomCurve3(getHoldingEntryPoints(em.id));
+        const ePts = entryCurve.getPoints(48);
+        root.add(buildLine(ePts, em.color, !isAct));
+        if (isAct) {
+          root.add(buildRibbon(ePts, 0.55, em.color, 0.22));
+        }
+        const eLbl = createTextSprite(em.label, isAct ? '#ffffff' : '#cbd5e1', 'rgba(8,24,40,0.9)', `#${em.color.toString(16).padStart(6, '0')}`, isAct ? 0.66 : 0.54);
+        eLbl.position.set(em.lx, y + (isAct ? 2.2 : 1.3), em.lz);
+        root.add(eLbl);
+      });
 
       const lbl1 = createTextSprite('OUTBOUND (1 MIN)', '#bae6fd', 'rgba(8,24,40,0.9)', '#0ea5e9', 0.62);
       lbl1.position.set(-8, y + 1.5, 13.5);
@@ -1574,6 +1571,7 @@
             `).join('')}
           </div>
           <div class="space-y-2">
+            ${toggleRow('hold-showAllEntries', 'Show All 3 Entries', 'Direct, Teardrop & Parallel', '#10b981', state.hold.showAllEntries)}
             ${toggleRow('hold-sector', 'Entry Sector Pie', '70° / 110° / 180° overlay', '#38bdf8', state.hold.sector)}
             ${toggleRow('hold-buffer', 'Protected Airspace', 'Standard holding buffer', '#64748b', state.hold.buffer)}
           </div>`;
@@ -1588,7 +1586,7 @@
             updateStudyCard(state.hold.entry);
           });
         });
-        ['sector', 'buffer'].forEach(k => {
+        ['showAllEntries', 'sector', 'buffer'].forEach(k => {
           document.getElementById(`hold-${k}`).addEventListener('change', e => {
             state.hold[k] = e.target.checked;
             buildHoldingStage();
@@ -1822,153 +1820,75 @@
       chev.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
     });
 
-    // FAA Airport & Plate Lookup, backed by charts.json (built by scripts/update_charts.py)
-    let chartsIndexPromise = null;
-    function loadChartsIndex() {
-      if (!chartsIndexPromise) {
-        chartsIndexPromise = fetch('charts.json', { cache: 'no-cache' })
-          .then(res => {
-            if (!res.ok) throw new Error(`charts.json HTTP ${res.status}`);
-            return res.json();
-          })
-          .then(idx => {
-            const badge = document.getElementById('apt-cycle-badge');
-            if (badge && idx.cycle) {
-              badge.textContent = `d-TPP ${idx.cycle}`;
-              badge.title = `Valid ${idx.from_date || ''} to ${idx.to_date || ''}`.trim();
-            }
-            return idx;
-          })
-          .catch(err => {
-            chartsIndexPromise = null; // allow a retry on the next lookup
-            throw err;
-          });
-      }
-      return chartsIndexPromise;
-    }
-
+    // Live FAA Airport & Plate Lookup (AviationAPI wrapper over d-TPP Metafile)
     let fetchedCharts = [];
     async function fetchAirportCharts() {
       const rawApt = document.getElementById('apt-lookup-input').value.trim().toUpperCase();
+      const apt = rawApt.length === 4 && rawApt.startsWith('K') ? rawApt.slice(1) : rawApt;
       const statusEl = document.getElementById('apt-lookup-status');
       const selectEl = document.getElementById('apt-chart-select');
       const actionsEl = document.getElementById('apt-chart-actions');
 
-      if (!rawApt || rawApt.length < 3) {
-        statusEl.textContent = 'Enter a valid 3- or 4-letter US airport identifier (e.g. DTW, KORD).';
+      if (!apt || apt.length < 3) {
+        statusEl.textContent = 'Enter a valid 3- or 4-letter US airport identifier (e.g. DTW, ORD).';
         statusEl.className = 'text-[10px] text-rose-300 leading-snug';
         return;
       }
 
-      statusEl.textContent = `Looking up current FAA plates for ${rawApt}...`;
+      statusEl.textContent = `Fetching current FAA plates for ${apt}...`;
       statusEl.className = 'text-[10px] text-sky-300 leading-snug';
       selectEl.classList.add('hidden');
       actionsEl.classList.add('hidden');
 
       try {
-        const idx = await loadChartsIndex();
-        const airports = idx.airports || {};
-        let apt = rawApt;
-        if (!airports[apt] && idx.icao && idx.icao[apt]) apt = idx.icao[apt];
-        if (!airports[apt] && apt.length === 4 && apt.startsWith('K')) apt = apt.slice(1);
-        const rows = airports[apt] || [];
+        const targetUrl = `https://api.aviationapi.com/v1/charts?apt=${encodeURIComponent(apt)}`;
+        const candidates = [
+          { label: 'direct', url: targetUrl },
+          { label: 'corsproxy.io', url: `https://corsproxy.io/?${encodeURIComponent(targetUrl)}` },
+          { label: 'allorigins', url: `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}` }
+        ];
 
-        if (!rows.length) {
-          statusEl.textContent = `No d-TPP charts found for ${rawApt} in cycle ${idx.cycle || '?'}.`;
+        let data = null;
+        let lastErr = null;
+        for (const c of candidates) {
+          try {
+            const res = await fetch(c.url);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            data = await res.json();
+            if (data && typeof data === 'object') break;
+          } catch (e) {
+            lastErr = e;
+          }
+        }
+        if (!data) throw lastErr || new Error('All endpoints failed');
+
+        const list = data[apt] || data[`K${apt}`] || Object.values(data)[0] || [];
+        if (!list.length) {
+          statusEl.textContent = `No d-TPP charts found for ${apt}.`;
           statusEl.className = 'text-[10px] text-amber-300 leading-snug';
           return;
         }
 
-        const base = idx.base_url || `https://aeronav.faa.gov/d-tpp/${idx.cycle}/`;
-        const list = rows.map(([chart_code, chart_name, pdf_name]) => ({
-          faa_ident: apt,
-          chart_code,
-          chart_name,
-          pdf_path: base + pdf_name
-        }));
-
-        // Approaches first, then airport diagram, departures, arrivals, the rest
-        const order = { IAP: 1, APD: 2, DP: 3, ODP: 4, STAR: 5, STR: 5, MIN: 6 };
-        fetchedCharts = list
-          .map((c, i) => ({ c, i }))
-          .sort((a, b) => ((order[a.c.chart_code] || 9) - (order[b.c.chart_code] || 9)) || (a.i - b.i))
-          .map(x => x.c);
+        // Prioritize Instrument Approach Procedures (IAP), then DPs/STARs/APD
+        const order = { IAP: 1, APD: 2, DP: 3, STAR: 4, ODP: 5 };
+        fetchedCharts = [...list].sort((a, b) => (order[a.chart_code] || 9) - (order[b.chart_code] || 9));
 
         selectEl.innerHTML = '';
-        fetchedCharts.forEach((c, i) => {
-          selectEl.add(new Option(`[${c.chart_code || 'CHART'}] ${c.chart_name || 'Procedure'}`, String(i)));
+        fetchedCharts.forEach((c, idx) => {
+          const label = `[${c.chart_code || 'CHART'}] ${c.chart_name || 'Procedure'}`;
+          selectEl.add(new Option(label, String(idx)));
         });
 
         selectEl.classList.remove('hidden');
         actionsEl.classList.remove('hidden');
-        document.getElementById('apt-external-link').href = fetchedCharts[0].pdf_path;
+        const firstUrl = fetchedCharts[0].pdf_path || '#';
+        document.getElementById('apt-external-link').href = firstUrl;
 
-        statusEl.textContent = `Loaded ${fetchedCharts.length} plates for ${apt} (cycle ${idx.cycle}). Pick one and load it onto the 3D scene.`;
+        statusEl.textContent = `Loaded ${fetchedCharts.length} plates for ${apt}. Select a procedure below.`;
         statusEl.className = 'text-[10px] text-emerald-300 leading-snug';
       } catch (err) {
-        statusEl.textContent = `Could not load the chart index (${err.message}). Try uploading a downloaded PDF below.`;
+        statusEl.textContent = `Could not reach AviationAPI (${err.message}). Try uploading a downloaded PDF below.`;
         statusEl.className = 'text-[10px] text-rose-300 leading-snug';
-      }
-    }
-
-    function selectedChart() {
-      return fetchedCharts[Number(document.getElementById('apt-chart-select').value)];
-    }
-
-    function openPlateIn2D(item) {
-      document.getElementById('plate-viewer-img').classList.add('hidden');
-      const iframe = document.getElementById('plate-viewer-pdf');
-      iframe.src = item.pdf_path;
-      iframe.classList.remove('hidden');
-      document.getElementById('plate-viewer-title').textContent = `${item.faa_ident || ''} ${item.chart_name || 'FAA Plate'}`.trim();
-      document.getElementById('toggle-plate-drawer-btn').classList.remove('hidden');
-      document.getElementById('plate-viewer-drawer').classList.remove('hidden');
-    }
-
-    // aeronav.faa.gov doesn't send CORS headers, so the browser can't read the PDF
-    // bytes directly. Try direct first (in case that changes), then public proxies.
-    async function fetchPlatePdfBytes(url) {
-      const candidates = [
-        url,
-        `https://corsproxy.io/?url=${encodeURIComponent(url)}`,
-        `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`
-      ];
-      let lastErr = null;
-      for (const u of candidates) {
-        try {
-          const res = await fetch(u);
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const buf = new Uint8Array(await res.arrayBuffer());
-          // "%PDF" magic bytes; proxies sometimes return an HTML error page with 200
-          if (buf.length > 4 && buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46) return buf;
-          throw new Error('response was not a PDF');
-        } catch (e) {
-          lastErr = e;
-        }
-      }
-      throw lastErr || new Error('all sources failed');
-    }
-
-    async function loadSelectedPlateOnto3D() {
-      const item = selectedChart();
-      if (!item || !item.pdf_path) return;
-      const statusEl = document.getElementById('apt-lookup-status');
-      const btn = document.getElementById('apt-load-3d-btn');
-      const name = `${item.faa_ident} ${item.chart_name}`.trim();
-      statusEl.textContent = `Downloading ${name}...`;
-      statusEl.className = 'text-[10px] text-sky-300 leading-snug';
-      btn.disabled = true;
-      try {
-        const bytes = await fetchPlatePdfBytes(item.pdf_path);
-        await renderPdfToGround(bytes, `${name}.pdf`);
-        statusEl.textContent = `${name} is on the 3D ground plane. Use the controls below to align it.`;
-        statusEl.className = 'text-[10px] text-emerald-300 leading-snug';
-      } catch (err) {
-        openPlateIn2D(item);
-        statusEl.textContent = `Couldn't download the PDF into the page (${err.message}). It's open in the 2D viewer; save it with PDF ↗ and upload it below.`;
-        statusEl.className = 'text-[10px] text-amber-300 leading-snug';
-      } finally {
-        btn.disabled = false;
       }
     }
 
@@ -1976,29 +1896,23 @@
     document.getElementById('apt-lookup-input').addEventListener('keydown', e => {
       if (e.key === 'Enter') fetchAirportCharts();
     });
-    document.getElementById('apt-chart-select').addEventListener('change', () => {
-      const item = selectedChart();
-      if (item && item.pdf_path) document.getElementById('apt-external-link').href = item.pdf_path;
+    document.getElementById('apt-chart-select').addEventListener('change', e => {
+      const item = fetchedCharts[Number(e.target.value)];
+      if (item && item.pdf_path) {
+        document.getElementById('apt-external-link').href = item.pdf_path;
+      }
     });
     document.getElementById('apt-open-plate-btn').addEventListener('click', () => {
-      const item = selectedChart();
-      if (item && item.pdf_path) openPlateIn2D(item);
+      const item = fetchedCharts[Number(document.getElementById('apt-chart-select').value)];
+      if (!item || !item.pdf_path) return;
+      document.getElementById('plate-viewer-img').classList.add('hidden');
+      const iframe = document.getElementById('plate-viewer-pdf');
+      iframe.src = item.pdf_path;
+      iframe.classList.remove('hidden');
+      document.getElementById('plate-viewer-title').textContent = `${item.faa_ident || ''} ${item.chart_name || 'FAA Plate'}`.trim();
+      document.getElementById('toggle-plate-drawer-btn').classList.remove('hidden');
+      document.getElementById('plate-viewer-drawer').classList.remove('hidden');
     });
-    document.getElementById('apt-load-3d-btn').addEventListener('click', loadSelectedPlateOnto3D);
-
-    // Render page 1 of a PDF onto the 3D ground plane
-    async function renderPdfToGround(data, filename) {
-      if (!window.pdfjsLib) throw new Error('PDF renderer not loaded');
-      const pdf = await pdfjsLib.getDocument({ data }).promise;
-      const page = await pdf.getPage(1);
-      const viewport = page.getViewport({ scale: 2.0 });
-      const offscreen = document.createElement('canvas');
-      offscreen.width = viewport.width;
-      offscreen.height = viewport.height;
-      await page.render({ canvasContext: offscreen.getContext('2d'), viewport }).promise;
-      const texture = new THREE.CanvasTexture(offscreen);
-      applyTextureToGroundPlane(texture, filename, offscreen.toDataURL('image/png'));
-    }
 
     document.getElementById('chart-file-input').addEventListener('change', e => {
       const file = e.target.files && e.target.files[0];
@@ -2009,7 +1923,17 @@
         const reader = new FileReader();
         reader.onload = async ev => {
           try {
-            await renderPdfToGround(new Uint8Array(ev.target.result), file.name);
+            const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(ev.target.result) }).promise;
+            const page = await pdf.getPage(1);
+            const viewport = page.getViewport({ scale: 2.0 });
+            const offscreen = document.createElement('canvas');
+            offscreen.width = viewport.width;
+            offscreen.height = viewport.height;
+            const ctx = offscreen.getContext('2d');
+            await page.render({ canvasContext: ctx, viewport }).promise;
+            const dataUrl = offscreen.toDataURL('image/png');
+            const texture = new THREE.CanvasTexture(offscreen);
+            applyTextureToGroundPlane(texture, file.name, dataUrl);
           } catch (err) {
             console.error('PDF render error:', err);
           }
