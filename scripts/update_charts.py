@@ -1,15 +1,33 @@
 import json
+import re
 import xml.etree.ElementTree as ET
 import urllib.request
 from pathlib import Path
 
-# Official FAA d-TPP Metafile XML URL (updated every 28 days)
-METAFILE_URL = "https://aeronav.faa.gov/d-tpp/current/xml_data/d-TPP_Metafile.xml"
+DTPP_INDEX_URL = "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/"
 OUTPUT_PATH = Path("charts.json")
 
+def find_metafile_url():
+    """Scrape the FAA d-TPP product page to find the current cycle's Metafile XML URL."""
+    req = urllib.request.Request(DTPP_INDEX_URL, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        html = resp.read().decode("utf-8", errors="ignore")
+
+    # Look for a link like https://aeronav.faa.gov/d-tpp/2612/xml_data/d-TPP_Metafile.xml
+    match = re.search(
+        r"https://aeronav\.faa\.gov/d-tpp/\d{4}/xml_data/d-TPP_Metafile\.xml",
+        html,
+        re.IGNORECASE,
+    )
+    if match:
+        return match.group(0)
+
+    raise RuntimeError("Could not locate current d-TPP_Metafile.xml URL on the FAA d-TPP page.")
+
 def main():
-    print(f"Downloading {METAFILE_URL} ...")
-    req = urllib.request.Request(METAFILE_URL, headers={"User-Agent": "Mozilla/5.0"})
+    metafile_url = find_metafile_url()
+    print(f"Downloading {metafile_url} ...")
+    req = urllib.request.Request(metafile_url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=60) as resp:
         xml_bytes = resp.read()
 
