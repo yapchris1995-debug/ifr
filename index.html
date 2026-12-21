@@ -655,6 +655,13 @@
         title: 'Circling Approach — Protected Area',
         text: 'Stay within the <strong>Category A/B/C protected radius</strong> at or above circling MDA until positioned for a normal descent to the landing runway.'
       },
+      geoCifp: {
+        badge: 'Real Terrain • FAA CIFP',
+        badgeClass: 'bg-lime-500/20 text-lime-300',
+        borderClass: 'border-l-lime-400',
+        title: 'Coded procedure on real terrain',
+        text: 'Every fix is at its CIFP lat/lon over a real DEM. Altitudes are the coded constraints; the glidepath uses the coded vertical angle and TCH. <strong>Minimums are not in CIFP</strong>: read DA/MDA from the plate.'
+      },
       geo: {
         badge: 'Real Terrain • Georeferenced',
         badgeClass: 'bg-lime-500/20 text-lime-300',
@@ -725,8 +732,9 @@
 
     function applyChartTransform() {
       if (typeof updatePlateDrapeUVs === 'function') updatePlateDrapeUVs();
+      const quadOn = typeof updateCifpPlateQuad === 'function' && updateCifpPlateQuad();
       if (!chartOverlayMesh) return;
-      chartOverlayMesh.visible = chartState.visible && currentStage !== 'terrain';
+      chartOverlayMesh.visible = chartState.visible && currentStage !== 'terrain' && !quadOn;
       chartOverlayMesh.material.opacity = chartState.opacity;
       chartOverlayMesh.scale.set(chartState.scale, chartState.scale, 1);
       // Plane is rotated -PI/2 on X, so Z rotation spins it horizontally on the ground
@@ -1872,6 +1880,13 @@
         g.add(lbl);
       });
 
+      // Georeferenced plate under the procedure
+      cifpPlateQuad = null;
+      if (plateGeo && plateGeo.ok && plateGeo.originId === geoOrigin().id) {
+        cifpPlateQuad = buildPlateQuad(q => cifpToScene(b, q, b.groundFt));
+        g.add(cifpPlateQuad);
+      }
+
       if (b.glide) {
         const lbl = createTextSprite(`GP ${b.glide.angle.toFixed(2)}° • TCH ${b.glide.tch}′`, '#6ee7b7', 'rgba(6,28,22,0.92)', '#10b981', 0.55 * ls);
         const v = cifpToScene(b, { e: 0, n: 0 }, b.glide.thrAlt);
@@ -1979,8 +1994,11 @@
       progress = 0;
       cifpRenderNotes();
       updateDraftBadge();
-      switchStage('approach');
+      const stay = currentStage === 'terrain';
+      switchStage(stay ? 'terrain' : 'approach');
+      plateGeoRefresh();
       const t = cifpAirport.approaches[apId].type;
+      if (stay) return;
       updateStudyCard(t === 'I' ? 'ils' : (t === 'R' || t === 'H') ? 'lpv' : 'lnav');
     }
 
@@ -1989,7 +2007,8 @@
       activeProfile = 'ils';
       cifpRenderNotes();
       updateDraftBadge();
-      switchStage('approach');
+      switchStage(currentStage === 'terrain' ? 'terrain' : 'approach');
+      plateGeoRefresh();
     }
 
     function cifpSceneSettings() {
@@ -2127,6 +2146,7 @@
       DTW_ILS21L: {
         id: 'DTW_ILS21L',
         airport: 'DTW',
+        icao: 'KDTW',
         procedure: 'ILS or LOC RWY 21L',
         runway: '21L',
         locIdent: 'I-EJR 111.5',
@@ -2169,7 +2189,7 @@
       }
     };
 
-    let geoProc = GEO_PROCEDURES.DTW_ILS21L;
+    const geoProc = GEO_PROCEDURES.DTW_ILS21L;
     const geoState = { imagery: true, plate: true, glidepath: true, fixes: true, missed: true };
     const geoTerrainGroup = new THREE.Group(); // persistent; not cleared on rebuild
     geoTerrainGroup.visible = false;
@@ -2181,15 +2201,37 @@
     let geoApproachPts = [], geoApproachMeta = [], geoMissedPts = [];
     let geoStatusText = '';
 
+    // Origin of the local frame: the CIFP procedure's runway threshold when one is built, else the built-in DTW 21L.
+    let geoOriginMemo = null;
+    function geoOrigin() {
+      const key = cifpState || geoProc;
+      if (geoOriginMemo && geoOriginMemo.key === key) return geoOriginMemo.o;
+      let o;
+      if (cifpState) {
+        const b = cifpState.built;
+        o = {
+          id: `${cifpState.apt}:${b.ref.lat.toFixed(5)},${b.ref.lon.toFixed(5)}`,
+          lat: b.ref.lat, lon: b.ref.lon,
+          elevFt: b.rw?.thrElevFt ?? b.apt.elevFt ?? 0,
+          // The DEM carries lake/sea-floor bathymetry; clamp it (known water level for DTW, sea level elsewhere)
+          minTerrainFt: cifpState.apt === geoProc.icao ? geoProc.minTerrainFt : 0
+        };
+      } else {
+        o = { id: geoProc.id, ...geoProc.threshold, minTerrainFt: geoProc.minTerrainFt };
+      }
+      geoOriginMemo = { key, o };
+      return o;
+    }
+
     function geoToLocal(lat, lon) {
-      const o = geoProc.threshold;
+      const o = geoOrigin();
       return {
         e: (lon - o.lon) * DEG * NM_PER_RAD * Math.cos(o.lat * DEG),
         n: (lat - o.lat) * DEG * NM_PER_RAD
       };
     }
     function localToGeo(e, n) {
-      const o = geoProc.threshold;
+      const o = geoOrigin();
       return {
         lat: o.lat + n / NM_PER_RAD / DEG,
         lon: o.lon + e / (NM_PER_RAD * Math.cos(o.lat * DEG)) / DEG
@@ -2221,9 +2263,14 @@
     }
 
     function geoBBox() {
-      const { pts, end } = geoResolvePoints();
-      const all = [...Object.values(pts), end, { e: 0, n: 0 }];
-      const margin = 4;
+      let all, margin = 4;
+      if (cifpState) {
+        all = [...cifpState.built.pts, { e: 0, n: 0 }];
+        margin = 3;
+      } else {
+        const { pts, end } = geoResolvePoints();
+        all = [...Object.values(pts), end, { e: 0, n: 0 }];
+      }
       return {
         e0: Math.floor(Math.min(...all.map(p => p.e)) - margin),
         e1: Math.ceil(Math.max(...all.map(p => p.e)) + margin),
@@ -2286,9 +2333,30 @@
       if (el) el.textContent = text;
     }
 
+    function disposeGeoTerrain() {
+      if (geoPlateDrape) {
+        geoTerrainGroup.remove(geoPlateDrape);
+        geoPlateDrape.geometry.dispose();
+        geoPlateDrape.material.map?.dispose();
+        geoPlateDrape.material.dispose();
+        geoPlateDrape = null;
+      }
+      if (!geoTerrain) return;
+      geoTerrainGroup.remove(geoTerrain.mesh);
+      geoTerrain.geometry.dispose();
+      geoTerrain.mesh.material.dispose();
+      geoTerrain.imageryTexture?.dispose();
+      geoTerrain = null;
+    }
+
     async function loadGeoTerrain() {
-      if (geoTerrain && geoTerrain.procId === geoProc.id) return geoTerrain;
-      if (geoTerrainLoading) return geoTerrainLoading;
+      const origin = geoOrigin();
+      if (geoTerrain && geoTerrain.procId === origin.id) return geoTerrain;
+      if (geoTerrainLoading) {
+        await geoTerrainLoading;
+        if (geoTerrain && geoTerrain.procId === geoOrigin().id) return geoTerrain;
+      }
+      disposeGeoTerrain();
       geoTerrainLoading = (async () => {
         const bbox = geoBBox();
         setGeoStatus('Loading elevation tiles…');
@@ -2313,7 +2381,7 @@
         const nVerts = (segX + 1) * (segY + 1);
         const elevFt = new Float32Array(nVerts);
         const uv = new Float32Array(nVerts * 2);
-        const fallbackElev = geoProc.threshold.elevFt;
+        const fallbackElev = origin.elevFt;
         const demW = dem ? dem.canvas.width : 0, demH = dem ? dem.canvas.height : 0;
         const sampleDem = (px, py) => {
           const x = Math.min(Math.max(px, 0), demW - 1.001), y = Math.min(Math.max(py, 0), demH - 1.001);
@@ -2334,7 +2402,7 @@
             if (demPixels) {
               const p = lonLatToWorldPx(g.lon, g.lat, demZ);
               const v = sampleDem(p.x - dem.originX, p.y - dem.originY);
-              elevFt[k] = Number.isFinite(v) && v > -1500 ? Math.max(v, geoProc.minTerrainFt ?? 0) : fallbackElev;
+              elevFt[k] = Number.isFinite(v) && v > -1500 ? Math.max(v, origin.minTerrainFt ?? 0) : fallbackElev;
             } else {
               elevFt[k] = fallbackElev;
             }
@@ -2371,7 +2439,7 @@
         geoTerrainGroup.add(mesh);
 
         geoTerrain = {
-          procId: geoProc.id, bbox, segX, segY, elevFt, geometry, mesh, imageryTexture,
+          procId: origin.id, bbox, segX, segY, elevFt, geometry, mesh, imageryTexture,
           demOk: !!demPixels, imageryOk: !!imagery,
           sources: {
             dem: demPixels ? `Terrarium DEM z${demZ}` : 'flat (DEM failed)',
@@ -2425,11 +2493,11 @@
 
     // Ground height (ft MSL) under a local point, bilinear from the DEM grid
     function geoGroundFt(e, n) {
-      if (!geoTerrain) return geoProc.threshold.elevFt;
+      if (!geoTerrain || geoTerrain.procId !== geoOrigin().id) return geoOrigin().elevFt;
       const { bbox, segX, segY, elevFt } = geoTerrain;
       const fx = (e - bbox.e0) / (bbox.e1 - bbox.e0) * segX;
       const fy = (bbox.n1 - n) / (bbox.n1 - bbox.n0) * segY;
-      if (fx < 0 || fy < 0 || fx > segX || fy > segY) return geoProc.threshold.elevFt;
+      if (fx < 0 || fy < 0 || fx > segX || fy > segY) return geoOrigin().elevFt;
       const i = Math.min(Math.floor(fx), segX - 1), j = Math.min(Math.floor(fy), segY - 1);
       const tx = fx - i, ty = fy - j, w = segX + 1;
       return elevFt[j * w + i] * (1 - tx) * (1 - ty) + elevFt[j * w + i + 1] * tx * (1 - ty) +
@@ -2557,6 +2625,7 @@
     }
 
     function buildTerrainStage() {
+      if (cifpState) return buildTerrainStageCifp();
       const root = stageRoots.terrain;
       clearGroup(root);
       const p = geoProc;
@@ -2702,14 +2771,14 @@
       const hits = [];
       items.forEach(it => {
         const up = it.str.toUpperCase();
-        Object.keys(known).forEach(name => {
-          const re = new RegExp(`(^|[^A-Z])${name}([^A-Z]|$)`);
-          const m = up.match(re);
-          if (!m) return;
-          const idx = up.indexOf(name);
-          const cx = it.x + it.w * ((idx + name.length / 2) / Math.max(up.length, 1));
+        const re = /[A-Z0-9]+/g;
+        let m;
+        while ((m = re.exec(up))) {
+          const name = m[0];
+          if (!known[name] || name.length < 3) continue;
+          const cx = it.x + it.w * ((m.index + name.length / 2) / Math.max(up.length, 1));
           hits.push({ name, x: cx, y: it.y - it.h * 0.35, e: known[name].e, n: known[name].n });
-        });
+        }
       });
       return hits;
     }
@@ -2749,10 +2818,25 @@
       return { x0, x1, y0: Math.ceil(best.y0) + 3, y1: Math.floor(best.y1) - 3 };
     }
 
-    function georefPlate(canvas, items) {
-      const { pts } = geoResolvePoints();
+    // Named points with real coordinates, in the current local frame
+    function geoKnownPoints() {
       const known = {};
-      Object.values(pts).forEach(p => { if (!p.computed) known[p.name] = p; });
+      if (cifpState) {
+        const b = cifpState.built;
+        Object.entries(b.apt.fixes || {}).forEach(([name, f]) => {
+          if (!Array.isArray(f) || f[0] == null || /^RW\d/.test(name)) return;
+          const q = geoToLocal(f[0], f[1]);
+          if (Math.hypot(q.e, q.n) < 80) known[name] = { name, ...q };
+        });
+      } else {
+        const { pts } = geoResolvePoints();
+        Object.values(pts).forEach(p => { if (!p.computed) known[p.name] = p; });
+      }
+      return known;
+    }
+
+    function georefPlate(canvas, items) {
+      const known = geoKnownPoints();
       let hits = findFixHits(items, known);
       const names = new Set(hits.map(h => h.name));
       if (names.size < 2) return { ok: false, reason: `found ${names.size} known fix name(s) in the PDF text` };
@@ -2855,21 +2939,36 @@
     }
 
     // Called whenever a plate image (and, for PDFs, its text layer) is loaded
+    let plateRaw = null; // { canvas, items, name } of the last loaded plate
     function setPlateForTerrain(canvas, items, name) {
-      let res = items && items.length ? georefPlate(canvas, items) : { ok: false, reason: 'image upload has no text layer (upload the PDF for auto-placement)' };
+      plateRaw = { canvas, items, name };
+      plateGeo = null;
+      plateGeoRefresh();
+    }
+
+    // (Re)place the plate in the current local frame. Cheap no-op when it is already placed there.
+    function plateGeoRefresh() {
+      if (!plateRaw) return;
+      const originId = geoOrigin().id;
+      if (plateGeo && plateGeo.originId === originId) return;
+      const { canvas, items, name } = plateRaw;
+      const res = items && items.length ? georefPlate(canvas, items) : { ok: false, reason: 'image upload has no text layer (upload the PDF for auto-placement)' };
       if (res.ok) {
-        plateGeo = { canvas: res.canvas, fit: res.fit, name, status: `Plate auto-placed from ${res.used.join(', ')} (rms ${res.rms.toFixed(2)} NM${res.confidence === 'low' ? ', low confidence' : ''})` };
+        plateGeo = { ok: true, originId, canvas: res.canvas, fit: res.fit, name, status: `Plate auto-placed from ${res.used.join(', ')} (rms ${res.rms.toFixed(2)} NM${res.confidence === 'low' ? ', low confidence' : ''})` };
       } else {
-        plateGeo = { canvas, fit: defaultPlateFit(canvas), name, status: `Plate not auto-placed: ${res.reason}. Use the Chart Overlay sliders to align it.` };
+        plateGeo = { ok: false, originId, canvas, fit: defaultPlateFit(canvas), name, status: `Plate not auto-placed: ${res.reason}. Use the Chart Overlay sliders to align it.` };
       }
       const el = document.getElementById('geo-plate-status');
       if (el) el.textContent = plateGeo.status;
-      if (geoTerrain) buildPlateDrape();
-      if (chartOverlayMesh) chartOverlayMesh.visible = chartState.visible && currentStage !== 'terrain';
+      if (geoTerrain && geoTerrain.procId === originId) buildPlateDrape();
+      if (currentStage === 'approach' && cifpState) buildApproachStage();
+      applyChartTransform();
     }
 
     function clearPlateForTerrain() {
       plateGeo = null;
+      plateRaw = null;
+      if (currentStage === 'approach' && cifpState) buildApproachStage();
       buildPlateDrape();
       const el = document.getElementById('geo-plate-status');
       if (el) el.textContent = 'No plate loaded. Upload the FAA PDF under Chart Overlay to drape it here.';
@@ -2879,9 +2978,233 @@
       buildTerrainStage();
       const t = await loadGeoTerrain();
       if (currentStage !== 'terrain') return;
+      plateGeoRefresh();
       if (plateGeo && !geoPlateDrape) buildPlateDrape();
       buildTerrainStage(); // re-drop pillars to the real ground
       return t;
+    }
+
+    // ---------- CIFP procedures on the Real Terrain stage ----------
+    function geoProcLabel() {
+      return cifpState ? `${cifpState.apt} ${cifpState.built.ap.name}` : `${geoProc.airport} ${geoProc.procedure}`;
+    }
+
+    function renderTerrainCifpControls() {
+      const b = cifpState.built;
+      return `
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Real Terrain • ${cifpState.apt} ${b.ap.name}</div>
+          <div class="space-y-2">
+            ${toggleRow('geo-imagery', 'Satellite Imagery', 'Off = shaded elevation tint', '#a3e635', geoState.imagery)}
+            ${toggleRow('geo-glidepath', 'Approach Path', `${cifpState.trans ? cifpState.trans + ' transition • ' : ''}${b.glide ? 'GP ' + b.glide.angle.toFixed(2) + '°' : 'step-downs'}`, '#10b981', geoState.glidepath)}
+            ${toggleRow('geo-fixes', 'Fixes', 'CIFP lat/lon, altitude pillars', '#38bdf8', geoState.fixes)}
+            ${toggleRow('geo-missed', 'Missed Approach', 'Coded missed approach legs', '#f43f5e', geoState.missed)}
+            ${toggleRow('geo-plate', 'Plate Draped on Terrain', 'Load the plate under Chart Overlay', '#f59e0b', geoState.plate)}
+          </div>
+          <p id="geo-status" class="mt-2 text-[10px] text-sky-300 leading-snug">${geoStatusText || 'Loading terrain…'}</p>
+          <p id="geo-plate-status" class="mt-1 text-[10px] text-amber-300 leading-snug">${plateGeo ? plateGeo.status : 'No plate loaded. Pick or upload the plate under Chart Overlay to drape it here.'}</p>
+          <p class="mt-1 text-[10px] text-slate-500 leading-snug">Not for navigation. Procedure from FAA CIFP; minimums are not coded, read them from the plate. Runway widths drawn 4×.</p>
+          <p class="mt-1 text-[9px] text-slate-600 leading-snug">Imagery © Esri, Maxar, Earthstar Geographics. Elevation: Mapzen Terrarium tiles (AWS Open Data; SRTM/USGS NED).</p>`;
+    }
+
+    function bindTerrainToggles() {
+      ['imagery', 'glidepath', 'fixes', 'missed', 'plate'].forEach(k => {
+        document.getElementById(`geo-${k}`).addEventListener('change', e => {
+          geoState[k] = e.target.checked;
+          if (k === 'imagery') applyGeoTerrainMaterial();
+          else if (k === 'plate') updatePlateDrapeUVs();
+          else buildTerrainStage();
+          if (k === 'imagery' && e.target.checked && geoTerrain && !geoTerrain.imageryOk) setGeoStatus('Satellite imagery could not be loaded (network or CORS); showing elevation tint.');
+        });
+      });
+    }
+
+    function buildTerrainStageCifp() {
+      const root = stageRoots.terrain;
+      clearGroup(root);
+      const b = cifpState.built;
+      const L = (q, alt) => localToScene(q.e, q.n, alt);
+
+      // Runways (each threshold drawn toward its own heading; width 4× for visibility)
+      Object.entries(b.apt.runways || {}).forEach(([id, r]) => {
+        if (r.lat == null || r.magBrg == null || !r.lengthFt) return;
+        const a = geoToLocal(r.lat, r.lon);
+        const end = cv.add(a, cv.dir(b.toTrue(r.magBrg)), r.lengthFt / FEET_PER_NM);
+        const len = cv.dist(a, end) * UNITS_PER_NM;
+        const rwy = buildRunwayMesh(len, Math.max((r.widthFt || 150) / FEET_PER_NM * UNITS_PER_NM * 4, 0.6), id.replace(/^RW/, ''));
+        rwy.rotation.y = Math.atan2(-(end.n - a.n), -(end.e - a.e));
+        rwy.position.copy(L(a, (r.thrElevFt ?? b.groundFt))).add(new THREE.Vector3(0, 0.12, 0));
+        root.add(rwy);
+      });
+
+      const show = { transition: geoState.glidepath, final: geoState.glidepath, missed: geoState.missed };
+      ['transition', 'final', 'missed'].forEach(seg => {
+        if (!show[seg]) return;
+        const idx = b.pts.map((_, i) => i).filter(i => b.pts[i].seg === seg);
+        if (!idx.length) return;
+        if (idx[0] > 0) idx.unshift(idx[0] - 1);
+        const v = idx.map(i => L(b.pts[i], b.pts[i].alt));
+        if (v.length < 2) return;
+        const c = CIFP_COLORS[seg];
+        root.add(geoRibbon(v, seg === 'final' ? 1.4 : 0.8, c.ribbon, seg === 'final' ? 0.3 : 0.2));
+        root.add(buildLine(v, c.line, seg === 'missed'));
+      });
+
+      if (geoState.fixes) {
+        b.markers.forEach(m => {
+          const p = b.pts[m.idx];
+          if (!show[p.seg]) return;
+          const c = CIFP_COLORS[p.seg];
+          root.add(geoPillar(p.e, p.n, p.alt, c.line));
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(0.7, 14, 14), new THREE.MeshBasicMaterial({ color: m.role === 'FAF' ? 0xfef08a : 0xf8fafc }));
+          dot.position.copy(L(p, p.alt));
+          root.add(dot);
+          const text = [m.role, m.name, cifpAltText(m.leg)].filter(Boolean).join(' ');
+          const lbl = createTextSprite(text, c.css, c.bg, c.border, 1.0);
+          lbl.position.copy(dot.position).add(new THREE.Vector3(0, 3.0, 0));
+          root.add(lbl);
+        });
+      }
+      if (b.glide && geoState.glidepath) {
+        const lbl = createTextSprite(`GP ${b.glide.angle.toFixed(2)}° • TCH ${b.glide.tch}′`, '#6ee7b7', 'rgba(6,28,22,0.92)', '#10b981', 1.0);
+        lbl.position.copy(L({ e: 0, n: 0 }, b.glide.thrAlt)).add(new THREE.Vector3(0, 4, 0));
+        root.add(lbl);
+      }
+      allLabels.forEach(l => l.visible = showLabels);
+    }
+
+    // Same 0.1 NM resampling as cifpPlaybackPoints(), but in the terrain frame
+    function geoCifpPlayback() {
+      const b = cifpState.built;
+      if (b._geoPlay && b._geoPlay.exag === verticalExag) return b._geoPlay;
+      const pts = [], meta = [];
+      for (let i = 1; i < b.pts.length; i++) {
+        const a = b.pts[i - 1], c = b.pts[i];
+        const n = Math.max(1, Math.ceil(cv.dist(a, c) / 0.1));
+        const next = b.markers.find(m => m.idx >= i);
+        for (let k = (i === 1 ? 0 : 1); k <= n; k++) {
+          const t = k / n;
+          const q = { e: a.e + (c.e - a.e) * t, n: a.n + (c.n - a.n) * t, alt: a.alt + (c.alt - a.alt) * t };
+          pts.push(localToScene(q.e, q.n, q.alt));
+          meta.push({ alt: q.alt, distNm: Math.hypot(q.e, q.n), seg: c.seg, next: next ? next.name : '' });
+        }
+      }
+      if (pts.length < 2) { pts.push(new THREE.Vector3(), new THREE.Vector3(1, 0, 0)); meta.push({}, {}); }
+      b._geoPlay = { exag: verticalExag, pts, meta };
+      return b._geoPlay;
+    }
+
+    // ---------- Georeferenced plate as a flat quad in the Approach stage ----------
+    let cifpPlateQuad = null;
+
+    // Plate corners in local NM after the Chart Overlay nudges (same transform as the terrain drape)
+    function plateLocalCorners() {
+      const f = plateGeo.fit, W = plateGeo.canvas.width, H = plateGeo.canvas.height;
+      const c = fitApply(f, W / 2, H / 2);
+      const s = chartState.scale || 1, rot = chartState.rotationDeg * DEG;
+      const offE = chartState.offsetX / UNITS_PER_NM, offN = -chartState.offsetZ / UNITS_PER_NM;
+      return [[0, 0], [W, 0], [W, H], [0, H]].map(([x, y]) => {
+        const q = fitApply(f, x, y);
+        const de = q.e - c.e, dn = q.n - c.n;
+        return {
+          e: c.e + offE + (de * Math.cos(rot) - dn * Math.sin(rot)) * s,
+          n: c.n + offN + (de * Math.sin(rot) + dn * Math.cos(rot)) * s
+        };
+      });
+    }
+
+    function buildPlateQuad(toScene) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2));
+      geo.setIndex([0, 3, 1, 1, 3, 2]);
+      const tex = new THREE.CanvasTexture(plateGeo.canvas);
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        map: tex, transparent: true, opacity: chartState.opacity, depthWrite: false, side: THREE.DoubleSide
+      }));
+      mesh.renderOrder = 1;
+      mesh.userData.toScene = toScene;
+      positionPlateQuad(mesh);
+      return mesh;
+    }
+
+    function positionPlateQuad(mesh) {
+      const pos = mesh.geometry.attributes.position.array;
+      plateLocalCorners().forEach((q, i) => {
+        const v = mesh.userData.toScene(q);
+        pos[i * 3] = v.x; pos[i * 3 + 1] = v.y + 0.03; pos[i * 3 + 2] = v.z;
+      });
+      mesh.geometry.attributes.position.needsUpdate = true;
+      mesh.geometry.computeBoundingSphere();
+    }
+
+    // Returns true when the georeferenced quad is standing in for the flat chart plane
+    function updateCifpPlateQuad() {
+      if (!cifpPlateQuad || !cifpPlateQuad.parent || currentStage !== 'approach' || !cifpState) return false;
+      positionPlateQuad(cifpPlateQuad);
+      cifpPlateQuad.visible = chartState.visible;
+      cifpPlateQuad.material.opacity = chartState.opacity;
+      return true;
+    }
+
+    // ---------- Plate → CIFP procedure ----------
+    // "ILS OR LOC RWY 21L" → { head: 'ILS', kind: 'ILS', rwy: '21L' }; "RNAV (RNP) X RWY 22R" → { head: 'RNAVRNPX', ... }
+    function parseApproachName(name) {
+      if (!name) return null;
+      const s = name.toUpperCase().replace(/\([^)]*CAT[^)]*\)/g, ' ').replace(/\bPRM\b/g, ' ').replace(/\s+/g, ' ').trim();
+      const m = s.match(/RWY\s*(\d{1,2})([LRC]?)\b/);
+      if (!m) return null;
+      const head = s.slice(0, m.index).split(/\s+OR\s+/)[0].trim();
+      return { head: head.replace(/[^A-Z0-9]/g, ''), kind: (head.match(/^[A-Z]+/) || [''])[0], rwy: m[1].padStart(2, '0') + m[2] };
+    }
+
+    function matchCifpApproach(apt, chartName) {
+      const want = parseApproachName(chartName);
+      if (!want) return null;
+      const aps = Object.values(apt.approaches).map(a => ({ a, p: parseApproachName(a.name) })).filter(x => x.p && x.p.rwy === want.rwy);
+      const pick = aps.find(x => x.p.head === want.head) || aps.find(x => x.p.kind === want.kind);
+      return pick ? pick.a.id : null;
+    }
+
+    // Work out airport + procedure from the file name (d-TPP PDF name) or the plate's own text
+    async function identifyPlate(items, fileName) {
+      const base = (fileName || '').split(/[\\/]/).pop().toUpperCase();
+      try {
+        const idx = await loadChartsIndex();
+        for (const [apt, rows] of Object.entries(idx.airports || {})) {
+          const row = rows.find(r => (r[2] || '').toUpperCase() === base);
+          if (row) return { apt, proc: row[1], via: 'file name' };
+        }
+      } catch (e) { /* charts index unavailable; fall back to text */ }
+      if (!items || !items.length) return null;
+      const title = items.map(i => i.str.trim()).find(t => /^(ILS|LOC|LDA|SDF|RNAV|GPS|VOR|NDB|TACAN|COPTER)\b.*\bRWY\s*\d{1,2}[LRC]?\b/i.test(t));
+      const stop = new Set(['IAF', 'IF', 'FAF', 'MAP', 'RNP', 'GPS', 'VDP', 'TAA', 'DME', 'NA', 'LOC', 'ILS', 'VOR', 'NDB', 'GS', 'SA', 'CAT', 'RVR']);
+      const counts = {};
+      items.forEach(i => { for (const m of i.str.toUpperCase().matchAll(/\(([A-Z0-9]{3,4})\)/g)) if (!stop.has(m[1])) counts[m[1]] = (counts[m[1]] || 0) + 1; });
+      try { await cifpLoadIndex(); } catch (e) { return null; }
+      const apt = Object.keys(counts).sort((a, b) => counts[b] - counts[a]).find(id => cifpResolveAirport(id) && cifpIndex.airports.some(a => a[0] === id || a[0] === 'K' + id || a[0] === 'P' + id));
+      return apt && title ? { apt, proc: title, via: 'plate text' } : null;
+    }
+
+    // Load the airport's CIFP and build the approach that matches the plate. Returns a short status.
+    async function buildProcedureForPlate(id) {
+      if (!id) return { ok: false, msg: 'Could not tell which procedure this plate is, so the 3D path was not changed.' };
+      try {
+        await cifpLoadIndex();
+        const aptId = cifpResolveAirport(id.apt);
+        if (!aptId) return { ok: false, msg: `${id.apt} has no approaches in the CIFP.` };
+        document.getElementById('cifp-apt-input').value = aptId;
+        await cifpLoadAirport();
+        if (!cifpAirport || cifpAirport.id !== aptId) return { ok: false, msg: `Could not load CIFP data for ${aptId}.` };
+        const apId = matchCifpApproach(cifpAirport, id.proc);
+        if (!apId) return { ok: false, msg: `No CIFP procedure matches “${id.proc}” at ${aptId}.` };
+        document.getElementById('cifp-ap-select').value = apId;
+        cifpFillTransitions();
+        cifpBuild();
+        return { ok: true, msg: `Built ${aptId} ${cifpAirport.approaches[apId].name}${cifpState.trans ? ' via ' + cifpState.trans : ''} from the CIFP.` };
+      } catch (e) {
+        return { ok: false, msg: `Could not build the procedure (${e.message}).` };
+      }
     }
 
     // =========================================================================
@@ -2980,6 +3303,11 @@
             buildHoldingStage();
           });
         });
+      } else if (currentStage === 'terrain' && cifpState) {
+        box.innerHTML = renderTerrainCifpControls();
+        select.add(new Option(`${cifpState.built.ap.name}${cifpState.trans ? ' via ' + cifpState.trans : ''}`, 'geo-cifp'));
+        activeProfile = 'geo-cifp';
+        bindTerrainToggles();
       } else if (currentStage === 'terrain') {
         const p = geoProc;
         box.innerHTML = `
@@ -2997,15 +3325,7 @@
           <p class="mt-1 text-[9px] text-slate-600 leading-snug">Imagery © Esri, Maxar, Earthstar Geographics. Elevation: Mapzen Terrarium tiles (AWS Open Data; SRTM/USGS NED).</p>`;
         [['geo-ils', `ILS ${p.runway} (from ${p.fixes[0].name})`], ['geo-missed', 'Missed Approach']].forEach(([v, t]) => select.add(new Option(t, v)));
         if (!['geo-ils', 'geo-missed'].includes(activeProfile)) activeProfile = 'geo-ils';
-        ['imagery', 'glidepath', 'fixes', 'missed', 'plate'].forEach(k => {
-          document.getElementById(`geo-${k}`).addEventListener('change', e => {
-            geoState[k] = e.target.checked;
-            if (k === 'imagery') applyGeoTerrainMaterial();
-            else if (k === 'plate') updatePlateDrapeUVs();
-            else buildTerrainStage();
-            if (k === 'imagery' && e.target.checked && geoTerrain && !geoTerrain.imageryOk) setGeoStatus('Satellite imagery could not be loaded (network or CORS); showing elevation tint.');
-          });
-        });
+        bindTerrainToggles();
       } else if (cifpState) {
         // Real procedure: list its fixes instead of the schematic profile toggles
         const b = cifpState.built;
@@ -3121,6 +3441,29 @@
         if (preset === 'side') { pos = new THREE.Vector3(-6, 8, 42); target = new THREE.Vector3(-6, 3, 4); }
         else if (preset === 'top') { pos = new THREE.Vector3(-5, 58, 0.1); target = new THREE.Vector3(-5, 0, 4); }
         else { pos = new THREE.Vector3(18, 28, 36); target = new THREE.Vector3(-5, 2, 4); }
+      } else if (currentStage === 'terrain' && cifpState) {
+        const box = new THREE.Box3();
+        cifpState.built.pts.forEach(q => box.expandByPoint(localToScene(q.e, q.n, q.alt)));
+        box.expandByPoint(localToScene(0, 0, geoOrigin().elevFt));
+        const c = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        const vfov = THREE.MathUtils.degToRad(camera.fov) / 2;
+        const fov = Math.min(vfov, Math.atan(Math.tan(vfov) * camera.aspect));
+        const fit = r => Math.max(r, 20) / Math.tan(fov) * 1.1;
+        if (preset === 'side') {
+          const h = THREE.MathUtils.degToRad(cifpState.built.headingTrue);
+          const px = Math.cos(h), pz = Math.sin(h); // right of the final course, in scene x/z
+          const r = Math.max(size.x, size.z) / 2;
+          pos = new THREE.Vector3(c.x + px * fit(r), c.y + size.y * 0.3, c.z + pz * fit(r));
+          target = c.clone();
+        } else if (preset === 'top') {
+          pos = new THREE.Vector3(c.x, fit(Math.max(size.x, size.z) / 2), c.z + 0.1);
+          target = new THREE.Vector3(c.x, 0, c.z);
+        } else {
+          const dir = new THREE.Vector3(0.35, 0.6, 0.72).normalize();
+          pos = c.clone().add(dir.multiplyScalar(fit(size.length() / 2)));
+          target = c.clone();
+        }
       } else if (currentStage === 'terrain') {
         const { pts, u } = geoResolvePoints();
         const far = pts[geoProc.fixes[1].name];
@@ -3173,7 +3516,7 @@
         enroute: 'Stage 2 • En Route (Airways)',
         holding: 'Stage 3 • Holding (Racetrack)',
         approach: 'Stage 4 • Approach (RWY 27)',
-        terrain: `Stage 5 • Real Terrain (${geoProc.airport} ${geoProc.procedure})`
+        terrain: `Stage 5 • Real Terrain (${geoProcLabel()})`
       };
       if (cifpState) titles.approach = `Stage 4 • ${cifpState.apt} ${cifpState.built.ap.name}`;
       const isTerrain = stage === 'terrain';
@@ -3181,10 +3524,9 @@
       geoTerrainGroup.visible = isTerrain;
       aircraft.scale.setScalar(isTerrain ? 3 : 1);
       scene.fog.density = isTerrain ? 0.0011 : 0.0032;
-      controls.maxDistance = isTerrain ? 600 : 240;
-      camera.far = isTerrain ? 2500 : 800;
+      controls.maxDistance = isTerrain ? 1500 : 240;
+      camera.far = isTerrain ? 5000 : 800;
       camera.updateProjectionMatrix();
-      if (chartOverlayMesh) chartOverlayMesh.visible = chartState.visible && !isTerrain;
       updateDraftBadge();
       ground.scale.setScalar(1);
       document.getElementById('header-subtitle').textContent = titles[stage];
@@ -3192,7 +3534,8 @@
       if (stage === 'enroute') { buildEnrouteStage(); updateStudyCard('mea'); }
       if (stage === 'holding') { buildHoldingStage(); updateStudyCard(state.hold.entry); }
       if (stage === 'approach') { buildApproachStage(); updateStudyCard('ils'); }
-      if (stage === 'terrain') { enterTerrainStage(); updateStudyCard('geo'); }
+      if (stage === 'terrain') { enterTerrainStage(); updateStudyCard(cifpState ? 'geoCifp' : 'geo'); }
+      applyChartTransform();
       renderStageControls();
       snapCamera('orbit');
       updateAircraftAndTelemetry();
@@ -3202,6 +3545,7 @@
       if (currentStage === 'departure') return activeProfile === 'odp' ? getDepOdpPath() : getDepStdPath();
       if (currentStage === 'enroute') return new THREE.CatmullRomCurve3(getEnroutePath()).getPoints(48);
       if (currentStage === 'holding') return new THREE.CatmullRomCurve3(getHoldingEntryPoints()).getPoints(56);
+      if (currentStage === 'terrain' && cifpState) return geoCifpPlayback().pts;
       if (currentStage === 'terrain') {
         const src = activeProfile === 'geo-missed' ? geoMissedPts : geoApproachPts;
         if (src.length < 2) return [new THREE.Vector3(), new THREE.Vector3(1, 0, 0)];
@@ -3209,7 +3553,12 @@
         return activeProfile === 'geo-missed' ? new THREE.CatmullRomCurve3(pts).getPoints(80) : pts;
       }
       if (currentStage === 'approach' && activeProfile === 'cifp' && cifpState) return cifpPlaybackPoints();
-      if (activeProfile === 'custom' && customProcedure) return getCustomApproachPoints();
+      if (activeProfile === 'custom' && customProcedure) {
+        // Same rotation as buildCustomApproachGroup(), so the aircraft stays on the drawn corridor
+        const rot = -THREE.MathUtils.degToRad((Number(customProcedure.courseDeg) || 270) - 270);
+        const up = new THREE.Vector3(0, 1, 0);
+        return getCustomApproachPoints().map(p => p.clone().applyAxisAngle(up, rot));
+      }
       if (activeProfile === 'lpv') return getLPVPath();
       if (activeProfile === 'lnav') return getLNAVPath();
       if (activeProfile === 'missed') return new THREE.CatmullRomCurve3(getMissedPath()).getPoints(40);
@@ -3238,6 +3587,11 @@
         altFt = 6000;
         distText = `${Math.hypot(pos.x, pos.z).toFixed(1)} NM`;
         phase = progress < 0.3 ? `${state.hold.entry.toUpperCase()} ENTRY` : 'IN HOLD';
+      } else if (currentStage === 'terrain' && cifpState) {
+        const m = geoCifpPlayback().meta[Math.min(idx + (frac > 0.5 ? 1 : 0), total)] || {};
+        altFt = Math.round(m.alt || 0);
+        distText = `${(m.distNm || 0).toFixed(1)} NM THR`;
+        phase = `${(m.seg || '').toUpperCase()}${m.next ? ' → ' + m.next : ''}`;
       } else if (currentStage === 'terrain') {
         altFt = Math.round(pos.y / (BASE_VERT_SCALE * verticalExag));
         distText = `${(Math.hypot(pos.x, pos.z) / UNITS_PER_NM).toFixed(1)} NM THR`;
@@ -3253,7 +3607,7 @@
         phase = `${(m.seg || '').toUpperCase()}${m.next ? ' → ' + m.next : ''}`;
       } else {
         altFt = Math.round(pos.y / (BASE_VERT_SCALE * verticalExag));
-        distText = `${Math.max(0, pos.x / UNITS_PER_NM).toFixed(1)} NM`;
+        distText = activeProfile === 'custom' ? `${(Math.hypot(pos.x, pos.z) / UNITS_PER_NM).toFixed(1)} NM` : `${Math.max(0, pos.x / UNITS_PER_NM).toFixed(1)} NM`;
         phase = activeProfile === 'missed' ? 'MISSED CLIMB' : (progress > 0.92 ? 'DA / MAP' : activeProfile.toUpperCase());
       }
       document.getElementById('tel-alt').textContent = `${altFt.toLocaleString()} ft`;
@@ -3449,27 +3803,33 @@
       throw lastErr || new Error('all sources failed');
     }
 
-    async function loadSelectedPlateOnto3D() {
-      const item = selectedChart();
+    // Build the plate's procedure from the CIFP (needs no PDF), then try to download the PDF to lay it under the path.
+    async function loadChartOnto3D(item, { drape = false } = {}) {
       if (!item || !item.pdf_path) return;
       const statusEl = document.getElementById('apt-lookup-status');
-      const btn = document.getElementById('apt-load-3d-btn');
       const name = `${item.faa_ident} ${item.chart_name}`.trim();
-      statusEl.textContent = `Downloading ${name}...`;
-      statusEl.className = 'text-[10px] text-sky-300 leading-snug';
-      btn.disabled = true;
+      const setStatus = (t, cls) => { statusEl.textContent = t; statusEl.className = `text-[10px] ${cls} leading-snug`; };
+      if (drape && currentStage !== 'terrain') switchStage('terrain');
+      let build = null;
+      if (item.chart_code === 'IAP') {
+        setStatus(`Building ${name} from the CIFP…`, 'text-sky-300');
+        build = await buildProcedureForPlate({ apt: item.faa_ident, proc: item.chart_name });
+      }
+      setStatus(`${build ? build.msg + ' ' : ''}Downloading the plate…`, 'text-sky-300');
       try {
         const bytes = await fetchPlatePdfBytes(item.pdf_path);
-        await loadPlatePdf(bytes, name);
-        statusEl.textContent = `${name} is on the 3D ground plane. Use the controls below to align it.`;
-        statusEl.className = 'text-[10px] text-emerald-300 leading-snug';
+        await loadPlatePdf(bytes, name, { build: false });
+        setStatus(`${build ? build.msg + ' ' : ''}${plateGeo ? plateGeo.status : 'Plate loaded.'}`, build && !build.ok ? 'text-amber-300' : 'text-emerald-300');
       } catch (err) {
         openPlateIn2D(item);
-        statusEl.textContent = `Couldn't download the PDF into the page (${err.message}). It's open in the 2D viewer; save it with PDF ↗ and upload it below.`;
-        statusEl.className = 'text-[10px] text-amber-300 leading-snug';
-      } finally {
-        btn.disabled = false;
+        setStatus(`${build ? build.msg + ' ' : ''}The plate PDF couldn't be downloaded into the page (${err.message}), so it isn't under the path. It's open in the 2D viewer: save it with PDF ↗ and upload it below to lay it on the 3D scene.`, 'text-amber-300');
       }
+    }
+
+    async function loadSelectedPlateOnto3D() {
+      const btn = document.getElementById('apt-load-3d-btn');
+      btn.disabled = true;
+      try { await loadChartOnto3D(selectedChart()); } finally { btn.disabled = false; }
     }
 
     document.getElementById('apt-lookup-btn').addEventListener('click', fetchAirportCharts);
@@ -3479,6 +3839,16 @@
     document.getElementById('apt-chart-select').addEventListener('change', () => {
       const item = selectedChart();
       if (item && item.pdf_path) document.getElementById('apt-external-link').href = item.pdf_path;
+      // Picking an approach plate builds its coded procedure right away; the PDF is only needed for the drape
+      if (item && item.chart_code === 'IAP') {
+        const el = document.getElementById('apt-lookup-status');
+        el.textContent = `Building ${item.faa_ident} ${item.chart_name} from the CIFP…`;
+        el.className = 'text-[10px] text-sky-300 leading-snug';
+        buildProcedureForPlate({ apt: item.faa_ident, proc: item.chart_name }).then(r => {
+          el.textContent = r.ok ? `${r.msg} Press “Load onto 3D” or “Drape on 3D” to lay the plate under it.` : r.msg;
+          el.className = `text-[10px] ${r.ok ? 'text-emerald-300' : 'text-amber-300'} leading-snug`;
+        });
+      }
     });
     document.getElementById('apt-open-plate-btn').addEventListener('click', () => {
       const item = selectedChart();
@@ -3487,7 +3857,8 @@
     document.getElementById('apt-load-3d-btn').addEventListener('click', loadSelectedPlateOnto3D);
 
     // Render page 1 of a plate PDF onto the 3D ground plane and hand it to the Real Terrain drape
-    async function loadPlatePdf(bytes, name) {
+    // opts.build: false skips the CIFP lookup (caller already built the procedure); opts.hint = { apt, proc }
+    async function loadPlatePdf(bytes, name, opts = {}) {
       const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
       const page = await pdf.getPage(1);
       const viewport = page.getViewport({ scale: 2.0 });
@@ -3499,27 +3870,20 @@
       const dataUrl = offscreen.toDataURL('image/png');
       const texture = new THREE.CanvasTexture(offscreen);
       applyTextureToGroundPlane(texture, name, dataUrl);
-      setPlateForTerrain(offscreen, await extractPlateText(page, viewport), name);
+      const items = await extractPlateText(page, viewport);
+      const build = opts.build === false ? null : await buildProcedureForPlate(opts.hint || await identifyPlate(items, name));
+      setPlateForTerrain(offscreen, items, name);
+      return build;
     }
 
     // Fetch the selected FAA plate PDF (direct, then public CORS proxies) and drape it on the terrain
-    document.getElementById('apt-drape-plate-btn').addEventListener('click', async () => {
-      const item = fetchedCharts[Number(document.getElementById('apt-chart-select').value)];
-      if (!item || !item.pdf_path) return;
-      const statusEl = document.getElementById('apt-lookup-status');
-      statusEl.textContent = 'Downloading plate PDF…';
-      statusEl.className = 'text-[10px] text-sky-300 leading-snug';
-      try {
-        const bytes = await fetchPlatePdfBytes(item.pdf_path);
-        await loadPlatePdf(bytes, `${item.faa_ident || ''} ${item.chart_name || 'FAA Plate'}`.trim());
-        statusEl.textContent = plateGeo ? plateGeo.status : 'Plate loaded.';
-        statusEl.className = 'text-[10px] text-emerald-300 leading-snug';
-        if (currentStage !== 'terrain') switchStage('terrain');
-        return;
-      } catch (e) { /* fall through to the message below */ }
-      statusEl.textContent = 'Could not download the PDF (CORS). Use “PDF ↗”, save it, then upload it below.';
-      statusEl.className = 'text-[10px] text-rose-300 leading-snug';
-    });
+    document.getElementById('apt-drape-plate-btn').addEventListener('click', () => loadChartOnto3D(selectedChart(), { drape: true }));
+
+    function setUploadStatus(text, ok) {
+      const el = document.getElementById('apt-lookup-status');
+      el.textContent = text;
+      el.className = `text-[10px] ${ok ? 'text-emerald-300' : 'text-amber-300'} leading-snug`;
+    }
 
     document.getElementById('chart-file-input').addEventListener('change', e => {
       const file = e.target.files && e.target.files[0];
@@ -3530,7 +3894,8 @@
         const reader = new FileReader();
         reader.onload = async ev => {
           try {
-            await loadPlatePdf(new Uint8Array(ev.target.result), file.name);
+            const build = await loadPlatePdf(new Uint8Array(ev.target.result), file.name);
+            setUploadStatus(`${file.name}: ${build ? build.msg : ''} ${plateGeo ? plateGeo.status : ''}`.trim(), build && build.ok);
           } catch (err) {
             console.error('PDF render error:', err);
           }
@@ -3548,7 +3913,10 @@
           const c = document.createElement('canvas');
           c.width = texture.image.width; c.height = texture.image.height;
           c.getContext('2d').drawImage(texture.image, 0, 0);
-          setPlateForTerrain(c, null, file.name);
+          identifyPlate(null, file.name).then(buildProcedureForPlate).then(build => {
+            setPlateForTerrain(c, null, file.name);
+            setUploadStatus(`${file.name}: ${build.msg} ${plateGeo ? plateGeo.status : ''}`.trim(), build.ok);
+          });
         });
       };
       reader.readAsDataURL(file);
@@ -3585,7 +3953,7 @@
       const badge = document.getElementById('draft-warning-badge');
       if (currentStage === 'terrain') {
         badge.classList.remove('hidden');
-        document.getElementById('draft-warning-text').textContent = `NOT FOR NAVIGATION — ${geoProc.airport} ${geoProc.procedure}: verify against the current FAA plate`;
+        document.getElementById('draft-warning-text').textContent = `NOT FOR NAVIGATION — ${geoProcLabel()}: verify against the current FAA plate`;
       } else if (cifpState && currentStage === 'approach') {
         badge.classList.remove('hidden');
         const cyc = cifpIndex?.cycle || '';
