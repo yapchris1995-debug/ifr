@@ -1,0 +1,37 @@
+name: Update FAA CIFP approach data
+
+on:
+  schedule:
+    # Weekly check; the FAA publishes a new CIFP every 28 days. Commits only when data changes.
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-cifp:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build data/cifp from the current FAA CIFP cycle
+        run: python scripts/build_cifp.py
+
+      - name: Commit & push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A data/cifp
+          if git diff --staged --quiet; then
+            echo "CIFP data unchanged"
+          else
+            git commit -m "Update FAA CIFP data (cycle $(python -c 'import json;print(json.load(open("data/cifp/index.json"))["cycle"])'))"
+            git push
+          fi
