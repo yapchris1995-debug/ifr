@@ -24,6 +24,13 @@ jobs:
       - name: Generate charts.json
         run: python scripts/update_charts.py
 
+      - name: TEMP probe CORS on aeronav
+        run: |
+          PDF=$(python -c "import json;d=json.load(open('charts.json'));print(d['base_url']+d['airports']['DTW'][0][2])")
+          echo $PDF
+          curl -sSI -H "Origin: https://yapchris1995-debug.github.io" "$PDF" | head -30
+          ls -la charts.json; python -c "import json;d=json.load(open('charts.json'));print(d['cycle'],d['from_date'],d['to_date'],len(d['icao']));print(d['airports']['DTW'][:5])"
+
       - name: Commit & push if changed
         run: |
           git config user.name "github-actions[bot]"
