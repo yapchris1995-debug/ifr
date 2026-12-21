@@ -2,12 +2,18 @@ name: Update FAA d-TPP Charts Index
 
 on:
   schedule:
-    # Runs every Sunday at 06:00 UTC (catches every 28-day AIRAC cycle)
+    # AIRAC cycles take effect on Thursdays at 0901Z, so run Thursday 10:00 UTC
+    # to pick up a new cycle the day it starts, plus Sunday as a retry.
+    - cron: '0 10 * * 4'
     - cron: '0 6 * * 0'
   workflow_dispatch: # Lets you click "Run workflow" manually anytime
 
 permissions:
   contents: write
+
+concurrency:
+  group: update-charts
+  cancel-in-progress: false
 
 jobs:
   build-charts:
@@ -24,16 +30,9 @@ jobs:
       - name: Generate charts.json
         run: python scripts/update_charts.py
 
-      - name: TEMP probe CORS on aeronav
-        run: |
-          PDF=$(python -c "import json;d=json.load(open('charts.json'));print(d['base_url']+d['airports']['DTW'][0][2])")
-          echo $PDF
-          curl -sSI -H "Origin: https://yapchris1995-debug.github.io" "$PDF" | head -30
-          ls -la charts.json; python -c "import json;d=json.load(open('charts.json'));print(d['cycle'],d['from_date'],d['to_date'],len(d['icao']));print(d['airports']['DTW'][:5])"
-
       - name: Commit & push if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add charts.json
-          git diff --staged --quiet || (git commit -m "Update FAA charts.json" && git push)
+          git diff --staged --quiet || (git commit -m "Update FAA charts.json" && git pull --rebase && git push)
