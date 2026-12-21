@@ -1,0 +1,2149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D FAA IFR Flight Visualizer — Departure • En Route • Holding • Approach</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter & JetBrains Mono Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <!-- Three.js & OrbitControls (CDN) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <!-- PDF.js (CDN) for direct FAA approach plate PDF uploads -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #050a14;
+      font-family: 'Inter', sans-serif;
+      color: #e2e8f0;
+      -webkit-font-smoothing: antialiased;
+    }
+    .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+    }
+    .glass-panel {
+      background: rgba(9, 15, 28, 0.8);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+    }
+    .slim-scroll::-webkit-scrollbar { width: 5px; }
+    .slim-scroll::-webkit-scrollbar-track { background: transparent; }
+    .slim-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 99px; }
+    input[type="range"].hud-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 99px;
+      outline: none;
+    }
+    input[type="range"].hud-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
+    }
+    .toggle-checkbox:checked + .toggle-label {
+      background-color: var(--toggle-color, #10b981);
+    }
+    .toggle-checkbox:checked + .toggle-label .toggle-dot {
+      transform: translateX(16px);
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-screen 3D Canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- Top Navigation Header -->
+  <div class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between pointer-events-none gap-2">
+    <!-- Brand Badge -->
+    <div class="glass-panel rounded-xl px-3.5 py-2 pointer-events-auto flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-400/40 flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="9" stroke-opacity="0.35"/>
+          <path d="M12 3l3 9h-6l3-9z" fill="currentColor" fill-opacity="0.35"/>
+          <path d="M4 17l5-5 4 4 7-7" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-sm font-semibold tracking-tight text-white leading-tight">FAA 3D IFR Visualizer</h1>
+        <p id="header-subtitle" class="text-[11px] text-slate-400 leading-tight">Stage 4 • Approach (RWY 27)</p>
+      </div>
+      <button id="toggle-panel-btn" class="ml-1 md:hidden p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-600/50" title="Toggle Controls">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- 4-Stage Tab Switcher -->
+    <div class="glass-panel rounded-xl p-1 pointer-events-auto flex items-center gap-1">
+      <button data-stage="departure" class="stage-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-300 hover:bg-slate-800/80">
+        1. Departure
+      </button>
+      <button data-stage="enroute" class="stage-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-300 hover:bg-slate-800/80">
+        2. En Route
+      </button>
+      <button data-stage="holding" class="stage-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-300 hover:bg-slate-800/80">
+        3. Holding
+      </button>
+      <button data-stage="approach" class="stage-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-sky-500/25 text-sky-300 border border-sky-400/40">
+        4. Approach
+      </button>
+    </div>
+
+    <!-- Camera View Snap Buttons -->
+    <div class="glass-panel rounded-xl p-1 pointer-events-auto flex items-center gap-1">
+      <button data-cam="orbit" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all bg-sky-500/25 text-sky-300 border border-sky-400/40">
+        3D Orbit
+      </button>
+      <button data-cam="side" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all text-slate-300 hover:bg-slate-800/80 border border-transparent">
+        Side Profile
+      </button>
+      <button data-cam="top" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all text-slate-300 hover:bg-slate-800/80 border border-transparent">
+        Top-Down
+      </button>
+      <button id="toggle-plate-drawer-btn" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all text-amber-300 hover:bg-amber-500/20 border border-amber-500/30 hidden" title="Toggle 2D Plate Viewer">
+        2D Plate
+      </button>
+    </div>
+  </div>
+
+  <!-- Unverified Draft Warning Badge (shown when custom procedure is active) -->
+  <div id="draft-warning-badge" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-20 glass-panel rounded-full px-3 py-1 border border-amber-400/50 bg-amber-950/60 flex items-center gap-1.5 pointer-events-auto">
+    <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+    <span id="draft-warning-text" class="text-[11px] font-semibold text-amber-200 tracking-wide">UNVERIFIED DRAFT — Custom Procedure</span>
+  </div>
+
+  <!-- Left Floating Control Panel -->
+  <aside id="control-panel" class="fixed top-20 left-3 z-20 w-72 max-w-[calc(100vw-24px)] max-h-[calc(100vh-195px)] glass-panel rounded-2xl p-3.5 overflow-y-auto slim-scroll transition-transform duration-300 md:translate-x-0">
+    <!-- Dynamic Stage Controls Container -->
+    <div id="stage-controls"></div>
+
+    <!-- Divider -->
+    <div class="my-3 border-t border-slate-700/60"></div>
+
+    <!-- Vertical Exaggeration Slider (Global) -->
+    <div class="space-y-1.5">
+      <div class="flex items-center justify-between">
+        <label for="exag-slider" class="text-[11px] font-medium text-slate-300">Vertical Exaggeration</label>
+        <span id="exag-val" class="font-mono-tech text-[11px] text-sky-300">2.5×</span>
+      </div>
+      <input id="exag-slider" type="range" min="1" max="4" step="0.1" value="2.5" class="hud-slider w-full" />
+      <p class="text-[10px] text-slate-500 leading-snug">Scales vertical height for study clarity. 1.0× is true geometric ratio.</p>
+    </div>
+
+    <div class="my-3 border-t border-slate-700/60"></div>
+
+    <!-- Labels Toggle (Global) -->
+    <div class="flex items-center justify-between">
+      <span class="text-[11px] font-medium text-slate-300">3D Fix & Airspace Labels</span>
+      <div class="relative inline-block w-9 h-5 shrink-0">
+        <input type="checkbox" id="toggle-labels" class="toggle-checkbox sr-only" style="--toggle-color:#38bdf8" checked />
+        <label for="toggle-labels" class="toggle-label block w-9 h-5 rounded-full bg-slate-700 cursor-pointer transition-colors">
+          <span class="toggle-dot absolute left-0.5 top-0.5 w-4 h-4 bg-white rounded-full transition-transform"></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="my-3 border-t border-slate-700/60"></div>
+
+    <!-- Collapsible Ground-Plane Chart Overlay Section -->
+    <div>
+      <button id="chart-accordion-btn" type="button" class="w-full flex items-center justify-between py-1 text-left group">
+        <div class="flex items-center gap-2">
+          <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+          </svg>
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300 group-hover:text-white transition-colors">Chart Overlay</span>
+        </div>
+        <svg id="chart-chevron" class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      <div id="chart-accordion-body" class="mt-2 space-y-2.5 hidden">
+        <!-- Live FAA Airport & Plate Lookup (via AviationAPI) -->
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-emerald-500/30 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">FAA Chart Lookup (Live API)</span>
+            <span class="text-[9px] font-mono-tech text-slate-400">AviationAPI</span>
+          </div>
+          <div class="flex gap-1.5">
+            <input id="apt-lookup-input" type="text" maxlength="4" placeholder="DTW, ORD, LAX..." value="DTW" class="flex-1 bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono-tech uppercase text-white outline-none focus:border-emerald-400" />
+            <button id="apt-lookup-btn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-semibold transition-colors">
+              Fetch
+            </button>
+          </div>
+          <p id="apt-lookup-status" class="text-[10px] text-slate-400 leading-snug">Enter a 3- or 4-letter US airport ID to pull current d-TPP plates.</p>
+          <select id="apt-chart-select" class="hidden w-full bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-slate-100 outline-none focus:border-emerald-400"></select>
+          <div id="apt-chart-actions" class="hidden flex gap-1.5">
+            <button id="apt-open-plate-btn" type="button" class="flex-1 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-semibold transition-colors">
+              Open in 2D Viewer
+            </button>
+            <a id="apt-external-link" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-medium transition-colors flex items-center">
+              PDF ↗
+            </a>
+          </div>
+        </div>
+
+        <!-- Upload Trigger (Images + PDF) -->
+        <input id="chart-file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" class="hidden" />
+        <label for="chart-file-input" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 border-dashed text-sky-300 text-xs font-medium cursor-pointer transition-colors">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>Upload Chart (PDF/PNG/JPG)</span>
+        </label>
+
+        <!-- Filename & Clear Row -->
+        <div id="chart-meta-row" class="hidden items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-slate-900/70 border border-slate-700/60">
+          <span id="chart-filename" class="font-mono-tech text-[10px] text-emerald-300 truncate">chart.pdf</span>
+          <button id="chart-clear-btn" type="button" class="text-[10px] font-medium text-rose-300 hover:text-rose-200 shrink-0">Clear</button>
+        </div>
+
+        <p class="text-[10px] text-slate-500 leading-snug">
+          Upload an FAA approach plate PDF or PNG/JPG screenshot. PDFs render page 1 onto the 3D ground plane and open the 2D Plate Viewer.
+        </p>
+
+        <!-- Controls (Enabled once a chart is loaded) -->
+        <div id="chart-controls-group" class="space-y-2.5 opacity-45 pointer-events-none transition-opacity">
+          <!-- Visibility Toggle -->
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-medium text-slate-300">Show Chart</span>
+            <div class="relative inline-block w-9 h-5 shrink-0">
+              <input type="checkbox" id="chart-visible-toggle" class="toggle-checkbox sr-only" style="--toggle-color:#10b981" checked />
+              <label for="chart-visible-toggle" class="toggle-label block w-9 h-5 rounded-full bg-slate-700 cursor-pointer transition-colors">
+                <span class="toggle-dot absolute left-0.5 top-0.5 w-4 h-4 bg-white rounded-full transition-transform"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Opacity -->
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <label for="chart-opacity" class="text-[11px] text-slate-300">Opacity</label>
+              <span id="chart-opacity-val" class="font-mono-tech text-[10px] text-sky-300">70%</span>
+            </div>
+            <input id="chart-opacity" type="range" min="0" max="100" step="1" value="70" class="hud-slider w-full" />
+          </div>
+
+          <!-- Scale -->
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <label for="chart-scale" class="text-[11px] text-slate-300">Scale</label>
+              <span id="chart-scale-val" class="font-mono-tech text-[10px] text-sky-300">1.0×</span>
+            </div>
+            <input id="chart-scale" type="range" min="0.2" max="5.0" step="0.05" value="1.0" class="hud-slider w-full" />
+          </div>
+
+          <!-- Rotation -->
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <label for="chart-rot" class="text-[11px] text-slate-300">Rotation</label>
+              <span id="chart-rot-val" class="font-mono-tech text-[10px] text-sky-300">0°</span>
+            </div>
+            <input id="chart-rot" type="range" min="-180" max="180" step="1" value="0" class="hud-slider w-full" />
+          </div>
+
+          <!-- X Offset -->
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <label for="chart-offset-x" class="text-[11px] text-slate-300">X Offset (East/West)</label>
+              <span id="chart-offset-x-val" class="font-mono-tech text-[10px] text-sky-300">0</span>
+            </div>
+            <input id="chart-offset-x" type="range" min="-50" max="50" step="0.5" value="0" class="hud-slider w-full" />
+          </div>
+
+          <!-- Z Offset -->
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <label for="chart-offset-z" class="text-[11px] text-slate-300">Z Offset (North/South)</label>
+              <span id="chart-offset-z-val" class="font-mono-tech text-[10px] text-sky-300">0</span>
+            </div>
+            <input id="chart-offset-z" type="range" min="-50" max="50" step="0.5" value="0" class="hud-slider w-full" />
+          </div>
+
+          <!-- Reset Alignment -->
+          <button id="chart-reset-btn" type="button" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-medium transition-colors">
+            Reset Alignment
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="my-3 border-t border-slate-700/60"></div>
+
+    <!-- Collapsible JSON / Plate Import ("Custom Procedure") Section -->
+    <div>
+      <button id="json-accordion-btn" type="button" class="w-full flex items-center justify-between py-1 text-left group">
+        <div class="flex items-center gap-2">
+          <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+          </svg>
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300 group-hover:text-white transition-colors">JSON / Plate Import</span>
+        </div>
+        <svg id="json-chevron" class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      <div id="json-accordion-body" class="mt-2 space-y-2.5 hidden">
+        <button id="load-dtw-btn" type="button" class="w-full py-1.5 px-2.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-[11px] font-semibold transition-colors">
+          Load DTW ILS RWY 21L Example
+        </button>
+
+        <!-- Clean Editable Form Fields -->
+        <div class="grid grid-cols-2 gap-1.5 text-[10px]">
+          <div>
+            <label class="text-slate-400 block mb-0.5">Airport</label>
+            <input id="cp-airport" type="text" placeholder="DTW" class="w-full bg-slate-900/90 border border-slate-700 rounded-md px-2 py-1 text-slate-100 font-mono-tech outline-none focus:border-sky-400" />
+          </div>
+          <div>
+            <label class="text-slate-400 block mb-0.5">Course (°)</label>
+            <input id="cp-course" type="number" step="1" placeholder="216" class="w-full bg-slate-900/90 border border-slate-700 rounded-md px-2 py-1 text-slate-100 font-mono-tech outline-none focus:border-sky-400" />
+          </div>
+          <div class="col-span-2">
+            <label class="text-slate-400 block mb-0.5">Procedure</label>
+            <input id="cp-procedure" type="text" placeholder="ILS RWY 21L" class="w-full bg-slate-900/90 border border-slate-700 rounded-md px-2 py-1 text-slate-100 font-mono-tech outline-none focus:border-sky-400" />
+          </div>
+          <div>
+            <label class="text-slate-400 block mb-0.5">Glidepath (°)</label>
+            <input id="cp-gp" type="number" step="0.1" placeholder="3.0" class="w-full bg-slate-900/90 border border-slate-700 rounded-md px-2 py-1 text-slate-100 font-mono-tech outline-none focus:border-sky-400" />
+          </div>
+          <div>
+            <label class="text-slate-400 block mb-0.5">TCH (ft)</label>
+            <input id="cp-tch" type="number" step="1" placeholder="55" class="w-full bg-slate-900/90 border border-slate-700 rounded-md px-2 py-1 text-slate-100 font-mono-tech outline-none focus:border-sky-400" />
+          </div>
+          <div>
+            <label class="text-slate-400 block mb-0.5">DA/MDA (ft)</label>
+            <input id="cp-da" type="number" step="1" placeholder="782" class="w-full bg-slate-900/90 border border-slate-700 rounded-md px-2 py-1 text-slate-100 font-mono-tech outline-none focus:border-sky-400" />
+          </div>
+          <div>
+            <label class="text-slate-400 block mb-0.5">Missed Climb (ft)</label>
+            <input id="cp-missed-alt" type="number" step="100" placeholder="1100" class="w-full bg-slate-900/90 border border-slate-700 rounded-md px-2 py-1 text-slate-100 font-mono-tech outline-none focus:border-sky-400" />
+          </div>
+        </div>
+
+        <!-- Raw JSON Textarea -->
+        <div>
+          <label class="text-[10px] text-slate-400 block mb-0.5">Raw JSON (Fixes & Missed Approach)</label>
+          <textarea id="cp-json" rows="6" placeholder='{"airport":"DTW", ...}' class="w-full bg-slate-950/90 border border-slate-700 rounded-lg p-2 text-[10px] font-mono-tech text-sky-200 outline-none focus:border-sky-400 slim-scroll"></textarea>
+        </div>
+
+        <p id="cp-error" class="hidden text-[10px] text-rose-300 leading-snug"></p>
+
+        <!-- Show Unverified Draft Toggle -->
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-medium text-slate-300">Show Unverified Draft</span>
+          <div class="relative inline-block w-9 h-5 shrink-0">
+            <input type="checkbox" id="cp-show-draft" class="toggle-checkbox sr-only" style="--toggle-color:#f59e0b" checked />
+            <label for="cp-show-draft" class="toggle-label block w-9 h-5 rounded-full bg-slate-700 cursor-pointer transition-colors">
+              <span class="toggle-dot absolute left-0.5 top-0.5 w-4 h-4 bg-white rounded-full transition-transform"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="flex gap-1.5">
+          <button id="cp-apply-btn" type="button" class="flex-1 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-semibold transition-colors">
+            Apply to 3D Scene
+          </button>
+          <button id="cp-reset-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-medium transition-colors">
+            Reset
+          </button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Collapsible Side-by-Side 2D Plate Viewer Drawer -->
+  <aside id="plate-viewer-drawer" class="hidden fixed top-20 right-3 z-20 w-80 lg:w-96 max-w-[calc(100vw-24px)] max-h-[calc(100vh-195px)] glass-panel rounded-2xl p-3 flex flex-col">
+    <div class="flex items-center justify-between mb-2">
+      <div class="min-w-0">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-amber-300">2D Plate Viewer</div>
+        <div id="plate-viewer-title" class="text-[10px] font-mono-tech text-slate-400 truncate">No plate loaded</div>
+      </div>
+      <button id="close-plate-drawer-btn" type="button" class="p-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700" title="Close 2D Plate Viewer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+    <div class="flex-1 overflow-auto slim-scroll rounded-xl bg-white/95 border border-slate-700/60 p-1">
+      <img id="plate-viewer-img" alt="Uploaded FAA Approach Plate" class="w-full h-auto block rounded-lg" />
+      <iframe id="plate-viewer-pdf" title="FAA Approach Plate PDF" class="hidden w-full h-[60vh] rounded-lg border-0 bg-white"></iframe>
+    </div>
+  </aside>
+
+  <!-- Bottom Floating HUD: Playback, Telemetry & Study Card -->
+  <div class="fixed bottom-3 left-3 right-3 z-20 flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-2.5 pointer-events-none">
+    <!-- Playback & Telemetry Bar -->
+    <div class="glass-panel rounded-2xl p-3 pointer-events-auto flex-1 max-w-3xl">
+      <div class="flex flex-wrap items-center gap-2 mb-2.5">
+        <!-- Dynamic Active Path Selector -->
+        <div class="flex items-center gap-1.5">
+          <span class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Fly:</span>
+          <select id="active-profile-select" class="bg-slate-900/90 border border-slate-700 rounded-lg px-2 py-1 text-xs font-medium text-slate-100 outline-none focus:border-sky-400"></select>
+        </div>
+
+        <!-- Play/Pause, Reset & Speed -->
+        <div class="flex items-center gap-1.5">
+          <button id="play-pause-btn" class="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs transition-colors shadow-[0_0_12px_rgba(56,189,248,0.4)]">
+            <svg id="play-icon" class="w-3.5 h-3.5 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="pause-icon" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+            <span id="play-pause-text">Pause</span>
+          </button>
+          <button id="reset-btn" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition-colors">
+            Reset
+          </button>
+          <button id="speed-btn" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 font-mono-tech text-[11px] font-medium transition-colors" title="Animation Speed">
+            1.0×
+          </button>
+        </div>
+
+        <!-- Live Telemetry Pills -->
+        <div class="ml-auto flex items-center gap-1.5 font-mono-tech text-[11px]">
+          <div class="px-2 py-1 rounded-lg bg-slate-900/80 border border-slate-700/80">
+            <span class="text-slate-400 mr-1">ALT</span>
+            <span id="tel-alt" class="text-emerald-300 font-semibold">1,600 ft</span>
+          </div>
+          <div class="px-2 py-1 rounded-lg bg-slate-900/80 border border-slate-700/80">
+            <span class="text-slate-400 mr-1">DIST</span>
+            <span id="tel-dist" class="text-sky-300 font-semibold">5.0 NM</span>
+          </div>
+          <div class="px-2 py-1 rounded-lg bg-slate-900/80 border border-slate-700/80 hidden sm:block">
+            <span id="tel-phase" class="text-amber-300 font-semibold">FINAL</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scrubber Slider -->
+      <div class="flex items-center gap-2.5">
+        <span class="font-mono-tech text-[10px] text-slate-400 w-7">0%</span>
+        <input id="progress-slider" type="range" min="0" max="1" step="0.001" value="0" class="hud-slider flex-1" />
+        <span id="progress-pct" class="font-mono-tech text-[10px] text-slate-300 w-8 text-right">0%</span>
+      </div>
+    </div>
+
+    <!-- Compact Dynamic FAA Study Card -->
+    <div id="study-card" class="glass-panel rounded-2xl p-3 pointer-events-auto lg:w-96 border-l-4 border-l-emerald-400">
+      <div class="flex items-center justify-between mb-1">
+        <span id="study-badge" class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Precision • DA</span>
+        <span class="text-[10px] text-slate-400 font-mono-tech">FAA Study Note</span>
+      </div>
+      <h2 id="study-title" class="text-xs font-semibold text-white mb-0.5">ILS — Decision Altitude (DA)</h2>
+      <p id="study-text" class="text-[11px] text-slate-300 leading-relaxed"></p>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. GLOBAL CONSTANTS, STATE & STUDY CARDS
+    // =========================================================================
+    const UNITS_PER_NM = 10;
+    const FEET_PER_NM = 6076.12;
+    const BASE_VERT_SCALE = UNITS_PER_NM / FEET_PER_NM;
+
+    let currentStage = 'approach'; // 'departure' | 'enroute' | 'holding' | 'approach'
+    let verticalExag = 2.5;
+    let showLabels = true;
+    let isPlaying = true;
+    let speedMultiplier = 1.0;
+    let progress = 0;
+    let activeProfile = 'ils';
+    let customProcedure = null; // Active parameterized JSON procedure
+    let showDraftBadge = true;
+
+    const DTW_ILS_21L_EXAMPLE = {
+      airport: 'DTW',
+      procedure: 'ILS RWY 21L',
+      courseDeg: 216,
+      glidepathDeg: 3.0,
+      tchFt: 55,
+      daFt: 782,
+      fixes: [
+        { name: 'TIGRZ', distNm: 18.5, altFt: 5000 },
+        { name: 'ROBBI', distNm: 15.4, altFt: 5000 },
+        { name: 'BALAS', distNm: 12.2, altFt: 4000 },
+        { name: 'NESBI', distNm: 9.1, altFt: 3000 }
+      ],
+      missed: {
+        climbToFt: 1100,
+        turnDir: 'L',
+        radial: 122,
+        holdFix: 'GAAGE'
+      }
+    };
+
+    // Stage-specific toggle states
+    const state = {
+      dep: { std200: true, diverse: true, turn400: true, odp: true },
+      enr: { mea: true, moca: true, mca: true, mra: true, terrain: true },
+      hold: { entry: 'direct', buffer: true, sector: true },
+      app: { ils: true, lpv: false, lnav: true, circling: false, missed: true, cat: 'A' }
+    };
+    const CAT_RADII = { A: 1.3, B: 1.5, C: 1.7 };
+
+    function altToY(ft) {
+      return ft * BASE_VERT_SCALE * verticalExag;
+    }
+
+    const STUDY_DATA = {
+      // Departure
+      std200: {
+        badge: 'TERPS • 200 ft/NM',
+        badgeClass: 'bg-emerald-500/20 text-emerald-300',
+        borderClass: 'border-l-emerald-400',
+        title: 'Standard Instrument Climb Gradient',
+        text: 'TERPS assumes you cross the <strong>DER at 35 ft AGL</strong>, climb straight ahead to <strong>400 ft AGL</strong> before turning, and maintain at least <strong>200 ft/NM</strong> climb gradient (no obstacles penetrating the 40:1 surface).'
+      },
+      diverse: {
+        badge: '40:1 OIS • ROC',
+        badgeClass: 'bg-sky-500/20 text-sky-300',
+        borderClass: 'border-l-sky-400',
+        title: 'Diverse Departure Clearance (48 + 152 ft/NM)',
+        text: 'The 200 ft/NM standard climb is made of <strong>152 ft/NM Obstacle Clearance Surface (40:1)</strong> plus a mandatory <strong>48 ft/NM Required Obstacle Clearance (ROC)</strong> buffer.'
+      },
+      odp: {
+        badge: 'ODP / SID • 300 ft/NM',
+        badgeClass: 'bg-amber-500/20 text-amber-300',
+        borderClass: 'border-l-amber-400',
+        title: 'Non-Standard Climb Gradient (Obstacle)',
+        text: 'When an obstacle tower penetrates the 40:1 surface, an <strong>ODP or SID</strong> publishes a steeper required climb (e.g., <strong>300 ft/NM</strong> to a crossing altitude) or specific routing to remain clear.'
+      },
+      // En Route
+      mea: {
+        badge: 'Airway • MEA',
+        badgeClass: 'bg-emerald-500/20 text-emerald-300',
+        borderClass: 'border-l-emerald-400',
+        title: 'Minimum Enroute Altitude (MEA)',
+        text: 'Lowest published altitude between radio fixes that guarantees <strong>acceptable navigational signal coverage</strong> AND meets <strong>obstacle clearance</strong> (1,000 ft non-mountainous / 2,000 ft mountainous).'
+      },
+      moca: {
+        badge: 'Airway • MOCA',
+        badgeClass: 'bg-amber-500/20 text-amber-300',
+        borderClass: 'border-l-amber-400',
+        title: 'Minimum Obstruction Clearance Altitude (MOCA)',
+        text: 'Guarantees obstacle clearance for the entire route segment, but ensures <strong>VOR navigational reception only within 22 NM</strong> of the VOR station.'
+      },
+      mca: {
+        badge: 'Fix • MCA',
+        badgeClass: 'bg-rose-500/20 text-rose-300',
+        borderClass: 'border-l-rose-400',
+        title: 'Minimum Crossing Altitude (MCA)',
+        text: 'Lowest altitude at certain fixes at which an aircraft must cross when proceeding in the direction of a <strong>higher Minimum Enroute Altitude (MEA)</strong>. Climb before the fix if needed.'
+      },
+      mra: {
+        badge: 'Fix • MRA',
+        badgeClass: 'bg-purple-500/20 text-purple-300',
+        borderClass: 'border-l-purple-400',
+        title: 'Minimum Reception Altitude (MRA)',
+        text: 'Lowest altitude at which an <strong>intersection can be determined</strong> using ground-based VOR radials. Shown with a flag symbol "R" on IFR Low Enroute charts.'
+      },
+      // Holding
+      direct: {
+        badge: 'Holding • Direct',
+        badgeClass: 'bg-emerald-500/20 text-emerald-300',
+        borderClass: 'border-l-emerald-400',
+        title: 'Direct Entry (180° Sector)',
+        text: 'Arrive at the holding fix, <strong>turn right immediately</strong> to follow the outbound heading for 1 minute (below 14,000 ft MSL), then turn right inbound to track back to the fix.'
+      },
+      teardrop: {
+        badge: 'Holding • Teardrop',
+        badgeClass: 'bg-sky-500/20 text-sky-300',
+        borderClass: 'border-l-sky-400',
+        title: 'Teardrop Entry (70° Sector)',
+        text: 'Cross the holding fix, turn onto a heading <strong>30° inside the outbound leg</strong> (towards the holding side), fly for 1 minute, then turn right to intercept the inbound course.'
+      },
+      parallel: {
+        badge: 'Holding • Parallel',
+        badgeClass: 'bg-amber-500/20 text-amber-300',
+        borderClass: 'border-l-amber-400',
+        title: 'Parallel Entry (110° Sector)',
+        text: 'Cross the holding fix, turn to parallel the holding course <strong>outbound on the non-holding side</strong> for 1 minute, then turn left (>180°) back toward the fix or inbound course.'
+      },
+      // Approach
+      ils: {
+        badge: 'Precision • DA',
+        badgeClass: 'bg-emerald-500/20 text-emerald-300',
+        borderClass: 'border-l-emerald-400',
+        title: 'ILS — Decision Altitude (DA)',
+        text: 'Uses VHF localizer + UHF glideslope for steady 3° vertical guidance. At <strong>DA (~200 ft AGL)</strong>, an immediate decision is required: land visually or execute a missed approach immediately.'
+      },
+      lpv: {
+        badge: 'APV (WAAS) • DA',
+        badgeClass: 'bg-sky-500/20 text-sky-300',
+        borderClass: 'border-l-sky-400',
+        title: 'RNAV (GPS) LPV — WAAS Angular Guidance',
+        text: 'Satellite-based WAAS guidance mimicking an ILS cone. Provides vertical guidance down to a <strong>DA (~250 ft AGL)</strong> with angular sensitivity narrowing near the threshold.'
+      },
+      lnav: {
+        badge: 'Non-Precision • MDA',
+        badgeClass: 'bg-amber-500/20 text-amber-300',
+        borderClass: 'border-l-amber-400',
+        title: 'RNAV LNAV — Minimum Descent Altitude (MDA)',
+        text: 'Lateral-only guidance with <strong>step-down fixes</strong>. Descend to MDA and level off until reaching the <strong>VDP</strong> or <strong>MAP</strong> at the threshold. Do not descend below MDA without visual refs.'
+      },
+      circling: {
+        badge: 'Circling • MDA',
+        badgeClass: 'bg-purple-500/20 text-purple-300',
+        borderClass: 'border-l-purple-400',
+        title: 'Circling Approach — Protected Area',
+        text: 'Stay within the <strong>Category A/B/C protected radius</strong> at or above circling MDA until positioned for a normal descent to the landing runway.'
+      },
+      missed: {
+        badge: 'Missed Approach',
+        badgeClass: 'bg-rose-500/20 text-rose-300',
+        borderClass: 'border-l-rose-400',
+        title: 'Missed Approach Climb & Turn',
+        text: 'Initiated at <strong>DA</strong> or <strong>MAP</strong> (or earlier if visual contact is lost). Climb straight ahead to the published altitude before turning to the holding fix.'
+      }
+    };
+
+    // =========================================================================
+    // 2. THREE.JS SCENE, CAMERA, RENDERER & CONTROLS
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050a14);
+    scene.fog = new THREE.FogExp2(0x050a14, 0.0032);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 800);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI / 2 - 0.015;
+    controls.minDistance = 8;
+    controls.maxDistance = 240;
+
+    // Lighting
+    scene.add(new THREE.AmbientLight(0x94a3b8, 0.58));
+    const dirLight = new THREE.DirectionalLight(0xe0f2fe, 0.9);
+    dirLight.position.set(45, 70, 35);
+    scene.add(dirLight);
+    scene.add(new THREE.HemisphereLight(0x1e3a5f, 0x050a14, 0.45));
+
+    // Shared Ground & Grid
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(500, 500),
+      new THREE.MeshStandardMaterial({ color: 0x070e1b, roughness: 0.94, metalness: 0.05 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.06;
+    scene.add(ground);
+
+    const grid = new THREE.GridHelper(320, 64, 0x1e293b, 0x0f172a);
+    grid.position.y = -0.02;
+    scene.add(grid);
+
+    // Persistent Ground-Plane Chart Overlay Group (visible across all 4 stages)
+    let chartOverlayMesh = null;
+    const chartState = {
+      visible: true,
+      opacity: 0.7,
+      scale: 1.0,
+      rotationDeg: 0,
+      offsetX: 0,
+      offsetZ: 0
+    };
+
+    function applyChartTransform() {
+      if (!chartOverlayMesh) return;
+      chartOverlayMesh.visible = chartState.visible;
+      chartOverlayMesh.material.opacity = chartState.opacity;
+      chartOverlayMesh.scale.set(chartState.scale, chartState.scale, 1);
+      // Plane is rotated -PI/2 on X, so Z rotation spins it horizontally on the ground
+      chartOverlayMesh.rotation.set(-Math.PI / 2, 0, THREE.MathUtils.degToRad(chartState.rotationDeg));
+      chartOverlayMesh.position.set(chartState.offsetX, 0.02, chartState.offsetZ);
+    }
+
+    function clearChartOverlay() {
+      if (chartOverlayMesh) {
+        if (chartOverlayMesh.material.map) chartOverlayMesh.material.map.dispose();
+        chartOverlayMesh.material.dispose();
+        chartOverlayMesh.geometry.dispose();
+        scene.remove(chartOverlayMesh);
+        chartOverlayMesh = null;
+      }
+      document.getElementById('chart-file-input').value = '';
+      document.getElementById('chart-meta-row').classList.add('hidden');
+      document.getElementById('chart-meta-row').classList.remove('flex');
+      document.getElementById('chart-controls-group').classList.add('opacity-45', 'pointer-events-none');
+      document.getElementById('plate-viewer-drawer').classList.add('hidden');
+      document.getElementById('toggle-plate-drawer-btn').classList.add('hidden');
+      document.getElementById('plate-viewer-img').src = '';
+    }
+
+    function applyTextureToGroundPlane(texture, filename, previewDataUrl) {
+      if (chartOverlayMesh) {
+        if (chartOverlayMesh.material.map) chartOverlayMesh.material.map.dispose();
+        chartOverlayMesh.material.dispose();
+        chartOverlayMesh.geometry.dispose();
+        scene.remove(chartOverlayMesh);
+      }
+
+      const img = texture.image;
+      const aspect = img && img.height ? img.width / img.height : 1.0;
+      const baseWidth = 80;
+      const baseHeight = baseWidth / aspect;
+
+      texture.minFilter = THREE.LinearFilter;
+      const geo = new THREE.PlaneGeometry(baseWidth, baseHeight);
+      const mat = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        opacity: chartState.opacity,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+
+      chartOverlayMesh = new THREE.Mesh(geo, mat);
+      chartOverlayMesh.renderOrder = 1;
+      scene.add(chartOverlayMesh);
+      applyChartTransform();
+
+      // Update UI & 2D Plate Viewer Drawer
+      document.getElementById('chart-filename').textContent = filename;
+      const metaRow = document.getElementById('chart-meta-row');
+      metaRow.classList.remove('hidden');
+      metaRow.classList.add('flex');
+      document.getElementById('chart-controls-group').classList.remove('opacity-45', 'pointer-events-none');
+
+      if (previewDataUrl) {
+        document.getElementById('plate-viewer-img').src = previewDataUrl;
+        document.getElementById('plate-viewer-img').classList.remove('hidden');
+        document.getElementById('plate-viewer-pdf').classList.add('hidden');
+        document.getElementById('plate-viewer-pdf').src = 'about:blank';
+        document.getElementById('plate-viewer-title').textContent = filename;
+        document.getElementById('toggle-plate-drawer-btn').classList.remove('hidden');
+        document.getElementById('plate-viewer-drawer').classList.remove('hidden');
+      }
+    }
+
+    // Stage Root Groups
+    const stageRoots = {
+      departure: new THREE.Group(),
+      enroute: new THREE.Group(),
+      holding: new THREE.Group(),
+      approach: new THREE.Group()
+    };
+    Object.values(stageRoots).forEach(g => scene.add(g));
+
+    // =========================================================================
+    // 3. SHARED GEOMETRY HELPERS
+    // =========================================================================
+    const allLabels = [];
+    function clearGroup(group) {
+      while (group.children.length > 0) {
+        const obj = group.children[0];
+        if (obj.isSprite) {
+          const idx = allLabels.indexOf(obj);
+          if (idx > -1) allLabels.splice(idx, 1);
+        } else if (obj.isGroup) {
+          clearGroup(obj);
+        }
+        group.remove(obj);
+      }
+    }
+
+    function createTextSprite(text, color = '#ffffff', bgColor = 'rgba(10,17,30,0.88)', borderColor = color, scale = 0.75) {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.font = '600 26px "JetBrains Mono", monospace';
+      const w = ctx.measureText(text).width;
+      canvas.width = w + 38;
+      canvas.height = 54;
+
+      ctx.fillStyle = bgColor;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 3;
+      const r = 12;
+      ctx.beginPath();
+      ctx.moveTo(r, 4); ctx.lineTo(canvas.width - r, 4);
+      ctx.quadraticCurveTo(canvas.width - 4, 4, canvas.width - 4, r);
+      ctx.lineTo(canvas.width - 4, canvas.height - r);
+      ctx.quadraticCurveTo(canvas.width - 4, canvas.height - 4, canvas.width - r, canvas.height - 4);
+      ctx.lineTo(r, canvas.height - 4);
+      ctx.quadraticCurveTo(4, canvas.height - 4, 4, canvas.height - r);
+      ctx.lineTo(4, r);
+      ctx.quadraticCurveTo(4, 4, r, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '600 25px "JetBrains Mono", monospace';
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.minFilter = THREE.LinearFilter;
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+      sprite.scale.set(2.8 * (canvas.width / canvas.height) * scale, 2.8 * scale, 1);
+      sprite.renderOrder = 999;
+      sprite.visible = showLabels;
+      allLabels.push(sprite);
+      return sprite;
+    }
+
+    function buildRibbon(points, halfWidths, color, opacity = 0.28) {
+      const positions = [];
+      const indices = [];
+      for (let i = 0; i < points.length; i++) {
+        const p = points[i];
+        const hw = Array.isArray(halfWidths) ? halfWidths[i] : halfWidths;
+        positions.push(p.x, p.y, p.z - hw);
+        positions.push(p.x, p.y, p.z + hw);
+        if (i < points.length - 1) {
+          const base = i * 2;
+          indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false
+      }));
+    }
+
+    function buildLine(points, color, dashed = false) {
+      const geo = new THREE.BufferGeometry().setFromPoints(points);
+      const mat = dashed
+        ? new THREE.LineDashedMaterial({ color, dashSize: 0.9, gapSize: 0.5 })
+        : new THREE.LineBasicMaterial({ color });
+      const line = new THREE.Line(geo, mat);
+      if (dashed) line.computeLineDistances();
+      return line;
+    }
+
+    function buildDropPillar(x, y, z, color) {
+      return buildLine([new THREE.Vector3(x, 0, z), new THREE.Vector3(x, y, z)], color, true);
+    }
+
+    function buildRunwayMesh(length = 10.5, width = 1.6, label = '27') {
+      const g = new THREE.Group();
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024; canvas.height = 160;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#18202c'; ctx.fillRect(0, 0, 1024, 160);
+      ctx.fillStyle = '#e2e8f0';
+      for (let i = 0; i < 6; i++) {
+        const y = 14 + i * 24;
+        ctx.fillRect(940, y, 56, 12);
+        ctx.fillRect(28, y, 56, 12);
+      }
+      for (let x = 150; x < 870; x += 64) ctx.fillRect(x, 76, 34, 8);
+      ctx.fillRect(790, 26, 70, 22); ctx.fillRect(790, 112, 70, 22);
+      ctx.fillRect(164, 26, 70, 22); ctx.fillRect(164, 112, 70, 22);
+      ctx.save(); ctx.translate(900, 80); ctx.rotate(-Math.PI / 2);
+      ctx.font = 'bold 42px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 0); ctx.restore();
+
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(length, width),
+        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas) })
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(-length / 2, 0.03, 0);
+      g.add(mesh);
+
+      // Edge lights
+      const lGeo = new THREE.SphereGeometry(0.11, 8, 8);
+      const wMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      for (let x = 0; x >= -length; x -= 1.05) {
+        const l1 = new THREE.Mesh(lGeo, wMat); l1.position.set(x, 0.12, -width / 2 - 0.18);
+        const l2 = new THREE.Mesh(lGeo, wMat); l2.position.set(x, 0.12, width / 2 + 0.18);
+        g.add(l1, l2);
+      }
+      return g;
+    }
+
+    function buildVORStation(x, z, name) {
+      const g = new THREE.Group();
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.1, 1.5, 0.5, 8),
+        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.4, roughness: 0.6 })
+      );
+      base.position.set(x, 0.25, z);
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry(0.65, 1.3, 12),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, emissive: 0x38bdf8, emissiveIntensity: 0.25 })
+      );
+      cone.position.set(x, 1.15, z);
+      // Radial ring
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(2.6, 2.75, 48),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(x, 0.04, z);
+      g.add(base, cone, ring);
+
+      const lbl = createTextSprite(name, '#7dd3fc', 'rgba(8,24,40,0.9)', '#38bdf8', 0.72);
+      lbl.position.set(x, 2.7, z);
+      g.add(lbl);
+      return g;
+    }
+
+    // =========================================================================
+    // 4. STAGE 1: DEPARTURE (TERPS)
+    // =========================================================================
+    function getDepStdPath() {
+      const pts = [];
+      for (let i = 0; i <= 30; i++) {
+        const nm = (i / 30) * 6.0;
+        const alt = 35 + nm * 200; // 35 ft DER + 200 ft/NM
+        pts.push(new THREE.Vector3(nm * UNITS_PER_NM, altToY(alt), 0));
+      }
+      return pts;
+    }
+    function getDepOdpPath() {
+      const pts = [];
+      for (let i = 0; i <= 30; i++) {
+        const nm = (i / 30) * 6.0;
+        const alt = 35 + nm * 300; // 300 ft/NM obstacle climb
+        pts.push(new THREE.Vector3(nm * UNITS_PER_NM, altToY(alt), 0));
+      }
+      return pts;
+    }
+
+    function buildDepartureStage() {
+      const root = stageRoots.departure;
+      clearGroup(root);
+
+      // Runway extending from x=-10 to x=0 (DER at x=0)
+      root.add(buildRunwayMesh(10, 1.6, '09'));
+      for (let nm = 1; nm <= 6; nm++) {
+        const r = nm * UNITS_PER_NM;
+        const l = createTextSprite(`${nm} NM`, '#94a3b8', 'rgba(5,10,20,0.8)', '#334155', 0.62);
+        l.position.set(r, 0.7, 3.8);
+        root.add(l);
+      }
+
+      // 35 ft DER Marker
+      const derY = altToY(35);
+      const derBar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 2.2), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      derBar.position.set(0, Math.max(derY, 0.2), 0);
+      root.add(derBar);
+      const derLbl = createTextSprite('DER 35′ AGL', '#fef08a', 'rgba(30,26,6,0.9)', '#eab308', 0.65);
+      derLbl.position.set(0, derY + 2.1, -2.5);
+      root.add(derLbl);
+
+      // Standard 200 ft/NM climb
+      if (state.dep.std200) {
+        const pts = getDepStdPath();
+        root.add(buildRibbon(pts, 2.0, 0x10b981, 0.25));
+        root.add(buildLine(pts, 0x34d399));
+        const end = pts[pts.length - 1];
+        const l = createTextSprite('STD 200 ft/NM (1235′)', '#34d399', 'rgba(6,28,22,0.9)', '#10b981', 0.68);
+        l.position.set(end.x, end.y + 1.8, 0);
+        root.add(l);
+      }
+
+      // Diverse Departure 40:1 OIS (152 ft/NM surface)
+      if (state.dep.diverse) {
+        const oisPts = [];
+        for (let i = 0; i <= 24; i++) {
+          const nm = (i / 24) * 6.0;
+          oisPts.push(new THREE.Vector3(nm * UNITS_PER_NM, altToY(nm * 152), 0));
+        }
+        root.add(buildRibbon(oisPts, 3.2, 0x0ea5e9, 0.18));
+        root.add(buildLine(oisPts, 0x38bdf8, true));
+        const mid = oisPts[14];
+        const l = createTextSprite('40:1 OIS (152 ft/NM) + 48 ft/NM ROC', '#7dd3fc', 'rgba(8,24,40,0.9)', '#0ea5e9', 0.64);
+        l.position.set(mid.x, mid.y + 1.4, 3.8);
+        root.add(l);
+      }
+
+      // 400 ft AGL Turn-Height Marker
+      if (state.dep.turn400) {
+        const nm400 = (400 - 35) / 200; // ~1.825 NM
+        const y400 = altToY(400);
+        const gate = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, y400, 4.6),
+          new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.22, side: THREE.DoubleSide })
+        );
+        gate.position.set(nm400 * UNITS_PER_NM, y400 / 2, 0);
+        root.add(gate);
+        const l = createTextSprite('400′ AGL TURN HEIGHT', '#d8b4fe', 'rgba(28,12,42,0.9)', '#a855f7', 0.65);
+        l.position.set(nm400 * UNITS_PER_NM, y400 + 2.1, -2.2);
+        root.add(l);
+      }
+
+      // ODP / SID 300 ft/NM + Obstacle Tower
+      if (state.dep.odp) {
+        const pts = getDepOdpPath();
+        root.add(buildRibbon(pts, 1.4, 0xf59e0b, 0.28));
+        root.add(buildLine(pts, 0xfbbf24));
+
+        // Obstacle tower at 3.2 NM, height 720 ft (penetrates 152 ft/NM & 200 ft/NM)
+        const tx = 3.2 * UNITS_PER_NM;
+        const th = altToY(720);
+        const tower = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18, 0.55, th, 4),
+          new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.35 })
+        );
+        tower.position.set(tx, th / 2, 0);
+        root.add(tower);
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), new THREE.MeshBasicMaterial({ color: 0xf87171 }));
+        beacon.position.set(tx, th, 0);
+        root.add(beacon);
+
+        const tl = createTextSprite('OBSTACLE 720′ AGL', '#fca5a5', 'rgba(42,10,10,0.9)', '#ef4444', 0.64);
+        tl.position.set(tx, th + 1.5, 2.2);
+        root.add(tl);
+
+        const ol = createTextSprite('ODP 300 ft/NM (1835′)', '#fcd34d', 'rgba(34,20,6,0.9)', '#f59e0b', 0.68);
+        const end = pts[pts.length - 1];
+        ol.position.set(end.x, end.y + 1.8, -2.0);
+        root.add(ol);
+      }
+    }
+
+    // =========================================================================
+    // 5. STAGE 2: EN ROUTE (AIRWAYS)
+    // =========================================================================
+    // Airway runs from x = 0 (VOR ALPHA) to x = 80 (VOR BRAVO) -> 80 NM scaled at 1 NM = 1 unit?
+    // Wait: use 1 unit = 1 NM horizontal? To stay consistent visually with grid, map 0..60 units = 0..60 NM (1 unit = 1 NM on enroute)
+    const ENR_SCALE = 1.0; // 1 unit = 1 NM for long 60 NM airway
+    function enrAltToY(ft) {
+      return (ft / 1000) * 2.2 * (verticalExag / 2.5);
+    }
+
+    function getEnroutePath() {
+      // Smooth climb across MCA step-up from 4,000 ft to 6,000 ft
+      return [
+        new THREE.Vector3(-30, enrAltToY(4000), 0),
+        new THREE.Vector3(-12, enrAltToY(4000), 0),
+        new THREE.Vector3(-4, enrAltToY(5500), 0),
+        new THREE.Vector3(0, enrAltToY(6000), 0),
+        new THREE.Vector3(30, enrAltToY(6000), 0)
+      ];
+    }
+
+    function buildEnrouteStage() {
+      const root = stageRoots.enroute;
+      clearGroup(root);
+
+      // VOR Stations 60 NM apart (-30 to +30)
+      root.add(buildVORStation(-30, 0, 'VOR ALPHA (V-12)'));
+      root.add(buildVORStation(30, 0, 'VOR BRAVO'));
+
+      // Airway Centerline
+      root.add(buildLine([new THREE.Vector3(-30, 0.08, 0), new THREE.Vector3(30, 0.08, 0)], 0x475569, true));
+
+      // Terrain Ridge underneath east half
+      if (state.enr.terrain) {
+        const ridgeGeo = new THREE.ConeGeometry(14, enrAltToY(3800), 7);
+        const ridge = new THREE.Mesh(
+          ridgeGeo,
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.95, flatShading: true })
+        );
+        ridge.scale.set(1.5, 1, 0.9);
+        ridge.position.set(12, enrAltToY(3800) / 2, 0);
+        root.add(ridge);
+
+        const tl = createTextSprite('TERRAIN RIDGE 3,800′ MSL', '#cbd5e1', 'rgba(15,23,42,0.9)', '#64748b', 0.65);
+        tl.position.set(12, enrAltToY(3800) + 1.4, 5.5);
+        root.add(tl);
+      }
+
+      // MEA Shelf (4000' West -> 6000' East)
+      if (state.enr.mea) {
+        const meaW = [new THREE.Vector3(-30, enrAltToY(4000), 0), new THREE.Vector3(0, enrAltToY(4000), 0)];
+        const meaE = [new THREE.Vector3(0, enrAltToY(6000), 0), new THREE.Vector3(30, enrAltToY(6000), 0)];
+        root.add(buildRibbon(meaW, 4.0, 0x10b981, 0.24));
+        root.add(buildLine(meaW, 0x34d399));
+        root.add(buildRibbon(meaE, 4.0, 0x10b981, 0.24));
+        root.add(buildLine(meaE, 0x34d399));
+
+        const l1 = createTextSprite('MEA 4,000′', '#34d399', 'rgba(6,28,22,0.9)', '#10b981', 0.68);
+        l1.position.set(-18, enrAltToY(4000) + 1.6, 0);
+        const l2 = createTextSprite('MEA 6,000′', '#34d399', 'rgba(6,28,22,0.9)', '#10b981', 0.68);
+        l2.position.set(18, enrAltToY(6000) + 1.6, 0);
+        root.add(l1, l2);
+      }
+
+      // MOCA Shelf + 22 NM Reception Highlight
+      if (state.enr.moca) {
+        const mocaPts = [new THREE.Vector3(-30, enrAltToY(3200), 0), new THREE.Vector3(30, enrAltToY(4800), 0)];
+        const mocaLinePts = [
+          new THREE.Vector3(-30, enrAltToY(3200), 0),
+          new THREE.Vector3(-8, enrAltToY(3200), 0),
+          new THREE.Vector3(0, enrAltToY(4800), 0),
+          new THREE.Vector3(30, enrAltToY(4800), 0)
+        ];
+        root.add(buildLine(mocaLinePts, 0xfbbf24, true));
+        // 22 NM ring around VOR ALPHA
+        const r22 = new THREE.Mesh(
+          new THREE.RingGeometry(21.7, 22.1, 64),
+          new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.6 })
+        );
+        r22.rotation.x = -Math.PI / 2;
+        r22.position.set(-30, 0.05, 0);
+        root.add(r22);
+        const l = createTextSprite('MOCA (22 NM VOR NAV)', '#fcd34d', 'rgba(34,20,6,0.9)', '#f59e0b', 0.65);
+        l.position.set(-8, enrAltToY(3200) - 1.5, 4.5);
+        root.add(l);
+      }
+
+      // MCA Step-up Fix
+      if (state.enr.mca) {
+        const y = enrAltToY(5500);
+        root.add(buildDropPillar(0, y, 0, 0xf43f5e));
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 6.0), new THREE.MeshBasicMaterial({ color: 0xfb7185 }));
+        bar.position.set(0, y, 0);
+        root.add(bar);
+        const l = createTextSprite('MCA 5,500′ (STEP-UP)', '#fda4af', 'rgba(42,10,18,0.9)', '#f43f5e', 0.66);
+        l.position.set(0, y + 2.2, -3.5);
+        root.add(l);
+      }
+
+      // MRA Intersection (Off-airway cross radial)
+      if (state.enr.mra) {
+        const x = -12, y = enrAltToY(4500);
+        root.add(buildDropPillar(x, y, 0, 0xc084fc));
+        root.add(buildLine([new THREE.Vector3(x, 0.1, -18), new THREE.Vector3(x, 0.1, 18)], 0xa855f7, true));
+        const node = new THREE.Mesh(new THREE.OctahedronGeometry(0.65), new THREE.MeshBasicMaterial({ color: 0xc084fc }));
+        node.position.set(x, y, 0);
+        root.add(node);
+        const l = createTextSprite('MRA 4,500′ (FIX)', '#d8b4fe', 'rgba(28,12,42,0.9)', '#a855f7', 0.64);
+        l.position.set(x, y + 2.1, 3.8);
+        root.add(l);
+      }
+    }
+
+    // =========================================================================
+    // 6. STAGE 3: HOLDING (RACETRACK & ENTRIES)
+    // =========================================================================
+    function getHoldRacetrackCurve() {
+      const y = altToY(600);
+      const leg = 16;
+      const r = 6.5;
+      const pts = [
+        new THREE.Vector3(0, y, 0),            // Fix
+        new THREE.Vector3(r * 0.85, y, r),     // Turning outbound
+        new THREE.Vector3(0, y, r * 2),        // Start outbound leg
+        new THREE.Vector3(-leg, y, r * 2),     // End outbound (1 min)
+        new THREE.Vector3(-leg - r, y, r),     // Turning inbound
+        new THREE.Vector3(-leg, y, 0),         // Established inbound
+        new THREE.Vector3(-leg / 2, y, 0),
+        new THREE.Vector3(0, y, 0)             // Back to Fix
+      ];
+      return new THREE.CatmullRomCurve3(pts, true);
+    }
+
+    function getHoldingEntryPoints() {
+      const y = altToY(600);
+      const leg = 16, r = 6.5;
+      if (state.hold.entry === 'direct') {
+        return [
+          new THREE.Vector3(-22, y, -6),
+          new THREE.Vector3(-10, y, -3),
+          new THREE.Vector3(0, y, 0),
+          new THREE.Vector3(r * 0.9, y, r),
+          new THREE.Vector3(0, y, r * 2),
+          new THREE.Vector3(-leg, y, r * 2),
+          new THREE.Vector3(-leg - r, y, r),
+          new THREE.Vector3(-leg, y, 0),
+          new THREE.Vector3(0, y, 0)
+        ];
+      } else if (state.hold.entry === 'teardrop') {
+        return [
+          new THREE.Vector3(16, y, -12),
+          new THREE.Vector3(8, y, -6),
+          new THREE.Vector3(0, y, 0),
+          new THREE.Vector3(-12, y, r * 0.95), // 30° teardrop outbound
+          new THREE.Vector3(-leg - 4, y, r * 1.4),
+          new THREE.Vector3(-leg - r, y, r * 0.6),
+          new THREE.Vector3(-leg, y, 0),
+          new THREE.Vector3(0, y, 0)
+        ];
+      } else {
+        // Parallel
+        return [
+          new THREE.Vector3(18, y, 10),
+          new THREE.Vector3(9, y, 5),
+          new THREE.Vector3(0, y, 0),
+          new THREE.Vector3(-leg * 0.9, y, -2.5), // Parallel outbound on non-holding side
+          new THREE.Vector3(-leg - 5, y, 0.5),
+          new THREE.Vector3(-leg, y, 4.5),        // Left turn back to fix
+          new THREE.Vector3(-leg * 0.5, y, 0.8),
+          new THREE.Vector3(0, y, 0)
+        ];
+      }
+    }
+
+    function buildHoldingStage() {
+      const root = stageRoots.holding;
+      clearGroup(root);
+      const y = altToY(600);
+
+      // Holding Fix VOR
+      root.add(buildVORStation(0, 0, 'HOLD FIX'));
+      root.add(buildDropPillar(0, y, 0, 0x38bdf8));
+
+      // Racetrack Path
+      const curve = getHoldRacetrackCurve();
+      const trackPts = curve.getPoints(64);
+      root.add(buildRibbon(trackPts, 0.9, 0x38bdf8, 0.25));
+      root.add(buildLine(trackPts, 0x7dd3fc));
+
+      // Protected Airspace Buffer
+      if (state.hold.buffer) {
+        const buf = new THREE.Mesh(
+          new THREE.RingGeometry(0.1, 16, 48),
+          new THREE.MeshBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+        );
+        buf.rotation.x = -Math.PI / 2;
+        buf.scale.set(1.45, 1.0, 1.0);
+        buf.position.set(-7, 0.04, 6.5);
+        root.add(buf);
+      }
+
+      // Entry Sector Pie Overlays (70° Teardrop, 110° Parallel, 180° Direct)
+      if (state.hold.sector) {
+        const sectors = [
+          { id: 'direct', start: Math.PI * 0.11, len: Math.PI, color: 0x10b981, label: 'DIRECT 180°' },
+          { id: 'teardrop', start: Math.PI * 1.11, len: Math.PI * 0.39, color: 0x0ea5e9, label: 'TEARDROP 70°' },
+          { id: 'parallel', start: Math.PI * 1.5, len: Math.PI * 0.61, color: 0xf59e0b, label: 'PARALLEL 110°' }
+        ];
+        sectors.forEach(s => {
+          const isAct = state.hold.entry === s.id;
+          const pie = new THREE.Mesh(
+            new THREE.CircleGeometry(14, 32, s.start, s.len),
+            new THREE.MeshBasicMaterial({
+              color: s.color, transparent: true,
+              opacity: isAct ? 0.32 : 0.08, side: THREE.DoubleSide, depthWrite: false
+            })
+          );
+          pie.rotation.x = -Math.PI / 2;
+          pie.position.set(0, y - 0.1, 0);
+          root.add(pie);
+        });
+      }
+
+      // Active Entry Path Highlight
+      const entryColor = state.hold.entry === 'direct' ? 0x34d399 : (state.hold.entry === 'teardrop' ? 0x38bdf8 : 0xfbbf24);
+      const entryCurve = new THREE.CatmullRomCurve3(getHoldingEntryPoints());
+      root.add(buildLine(entryCurve.getPoints(48), entryColor, true));
+
+      const lbl1 = createTextSprite('OUTBOUND (1 MIN)', '#bae6fd', 'rgba(8,24,40,0.9)', '#0ea5e9', 0.62);
+      lbl1.position.set(-8, y + 1.5, 13.5);
+      const lbl2 = createTextSprite('INBOUND COURSE', '#34d399', 'rgba(6,28,22,0.9)', '#10b981', 0.62);
+      lbl2.position.set(-8, y + 1.5, -1.8);
+      root.add(lbl1, lbl2);
+    }
+
+    // =========================================================================
+    // 7. STAGE 4: APPROACH (ALL FAA TYPES)
+    // =========================================================================
+    const alsfStrobes = [];
+    function getILSPath() {
+      const pts = [];
+      for (let i = 0; i <= 40; i++) {
+        const t = i / 40;
+        const nm = 5.0 * (1 - t) + 0.6 * t;
+        pts.push(new THREE.Vector3(nm * UNITS_PER_NM, altToY(200 + (nm - 0.6) * 318.4), 0));
+      }
+      return pts;
+    }
+    function getLPVPath() {
+      const pts = [];
+      for (let i = 0; i <= 40; i++) {
+        const t = i / 40;
+        const nm = 5.0 * (1 - t) + 0.78 * t;
+        pts.push(new THREE.Vector3(nm * UNITS_PER_NM, altToY(250 + (nm - 0.78) * 318.4), 0));
+      }
+      return pts;
+    }
+    function getLNAVPath() {
+      return [
+        new THREE.Vector3(5.0 * UNITS_PER_NM, altToY(1800), 0),
+        new THREE.Vector3(3.6 * UNITS_PER_NM, altToY(1000), 0),
+        new THREE.Vector3(3.0 * UNITS_PER_NM, altToY(1000), 0),
+        new THREE.Vector3(2.2 * UNITS_PER_NM, altToY(500), 0),
+        new THREE.Vector3(1.5 * UNITS_PER_NM, altToY(500), 0),
+        new THREE.Vector3(0.0, altToY(500), 0)
+      ];
+    }
+    function getMissedPath() {
+      const raw = [
+        { x: 0.6, alt: 200, z: 0 }, { x: -0.5, alt: 400, z: 0 }, { x: -2.0, alt: 900, z: 0 },
+        { x: -3.2, alt: 1450, z: -0.5 }, { x: -4.2, alt: 1950, z: -1.8 }, { x: -4.5, alt: 2300, z: -3.5 },
+        { x: -3.8, alt: 2500, z: -5.2 }
+      ];
+      return raw.map(p => new THREE.Vector3(p.x * UNITS_PER_NM, altToY(p.alt), p.z * UNITS_PER_NM));
+    }
+
+    function getCustomApproachPoints() {
+      if (!customProcedure) return getILSPath();
+      const fixes = Array.isArray(customProcedure.fixes) ? customProcedure.fixes : [];
+      const maxDist = fixes.length ? Math.max(...fixes.map(f => Number(f.distNm) || 0)) : 5.0;
+      const scaledMax = Math.max(maxDist * 0.32, 4.5); // Keep 18.5 NM readable inside the scene
+      const slopeRad = THREE.MathUtils.degToRad(Number(customProcedure.glidepathDeg) || 3.0);
+      const tchFt = Number(customProcedure.tchFt) || 55;
+      const daFt = Number(customProcedure.daFt) || 200;
+      const startY = Math.tan(slopeRad) * (maxDist * FEET_PER_NM) + tchFt;
+      const pts = [];
+      for (let i = 0; i <= 40; i++) {
+        const t = i / 40;
+        const x = scaledMax * UNITS_PER_NM * (1 - t);
+        const alt = startY * (1 - t) + Math.max(tchFt, daFt * 0.25) * t;
+        pts.push(new THREE.Vector3(x, altToY(Math.min(alt, 5200)), 0));
+      }
+      return pts;
+    }
+
+    function buildCustomApproachGroup() {
+      const g = new THREE.Group();
+      const spec = customProcedure;
+      const fixes = Array.isArray(spec.fixes) ? [...spec.fixes].sort((a, b) => b.distNm - a.distNm) : [];
+      const maxDist = fixes.length ? fixes[0].distNm : 5.0;
+      const nmScale = (Math.max(maxDist * 0.32, 4.5) * UNITS_PER_NM) / Math.max(maxDist, 1);
+
+      const gpPts = getCustomApproachPoints();
+      const widths = gpPts.map((_, i) => 4.2 * (1 - i / 40) + 0.75 * (i / 40));
+      g.add(buildRibbon(gpPts, widths, 0x38bdf8, 0.28));
+      g.add(buildLine(gpPts, 0x7dd3fc));
+
+      // Fix markers with floating labels
+      fixes.forEach(fix => {
+        const x = fix.distNm * nmScale;
+        const y = altToY(Math.min(Number(fix.altFt) || 3000, 5200));
+        g.add(buildDropPillar(x, y, 0, 0x38bdf8));
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 12), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+        dot.position.set(x, y, 0);
+        g.add(dot);
+        const lbl = createTextSprite(`${fix.name} ${fix.distNm}NM • ${fix.altFt}′`, '#bae6fd', 'rgba(8,24,40,0.92)', '#38bdf8', 0.65);
+        lbl.position.set(x, y + 2.0, 0);
+        g.add(lbl);
+      });
+
+      // DA / MDA Gate
+      const daFt = Number(spec.daFt) || 200;
+      const daY = altToY(Math.min(daFt, 1500));
+      const daGate = new THREE.Mesh(
+        new THREE.BoxGeometry(0.25, daY, 5.2),
+        new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+      );
+      daGate.position.set(2.5, daY / 2, 0);
+      g.add(daGate);
+      const daLbl = createTextSprite(`DA ${daFt}′ • TCH ${spec.tchFt || 55}′`, '#6ee7b7', 'rgba(6,28,22,0.92)', '#10b981', 0.68);
+      daLbl.position.set(2.5, daY + 2.2, -2.5);
+      g.add(daLbl);
+
+      // Missed Approach Turn / Climb Leg
+      const m = spec.missed || {};
+      const turnSign = m.turnDir === 'L' ? 1 : -1;
+      const climbFt = Number(m.climbToFt) || 1100;
+      const missedPts = [
+        new THREE.Vector3(2.0, daY, 0),
+        new THREE.Vector3(-4.0, altToY(climbFt), 0),
+        new THREE.Vector3(-14.0, altToY(climbFt + 600), turnSign * 8.0),
+        new THREE.Vector3(-22.0, altToY(climbFt + 1100), turnSign * 18.0)
+      ];
+      const missedCurve = new THREE.CatmullRomCurve3(missedPts);
+      g.add(buildLine(missedCurve.getPoints(32), 0xfb7185, true));
+      const mEnd = missedPts[missedPts.length - 1];
+      const mLbl = createTextSprite(`MISSED: ${climbFt}′ ${m.turnDir || 'L'} R-${m.radial || ''} ${m.holdFix || ''}`.trim(), '#fda4af', 'rgba(42,10,18,0.92)', '#f43f5e', 0.65);
+      mLbl.position.set(mEnd.x, mEnd.y + 2.0, mEnd.z);
+      g.add(mLbl);
+
+      // Rotate entire corridor assembly to match approach courseDeg
+      const courseRad = THREE.MathUtils.degToRad((Number(spec.courseDeg) || 270) - 270);
+      g.rotation.y = -courseRad;
+      return g;
+    }
+
+    function buildApproachStage() {
+      const root = stageRoots.approach;
+      clearGroup(root);
+      alsfStrobes.length = 0;
+
+      root.add(buildRunwayMesh(10.5, 1.6, customProcedure ? `${customProcedure.procedure.replace(/[^0-9A-Z]/gi, '').slice(-3) || '21L'}` : '27'));
+      // Range rings
+      for (let nm = 1; nm <= 5; nm++) {
+        const r = nm * UNITS_PER_NM;
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(r - 0.08, r + 0.08, 96),
+          new THREE.MeshBasicMaterial({ color: nm === 5 ? 0x38bdf8 : 0x334155, side: THREE.DoubleSide, transparent: true, opacity: 0.4 })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.01;
+        root.add(ring);
+        const lbl = createTextSprite(`${nm} NM`, '#94a3b8', 'rgba(5,10,20,0.8)', '#334155', 0.62);
+        lbl.position.set(r, 0.7, 3.2);
+        root.add(lbl);
+      }
+
+      // ALSF-2 Rabbit Strobes
+      for (let i = 1; i <= 10; i++) {
+        const strobe = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        strobe.position.set(i * 1.15, 0.2, 0);
+        root.add(strobe);
+        alsfStrobes.push(strobe);
+      }
+
+      if (customProcedure) {
+        root.add(buildCustomApproachGroup());
+        return;
+      }
+
+      if (state.app.ils) {
+        const pts = getILSPath();
+        const widths = pts.map((_, i) => 3.8 * (1 - i / 40) + 0.65 * (i / 40));
+        root.add(buildRibbon(pts, widths, 0x10b981, 0.28));
+        root.add(buildLine(pts, 0x34d399));
+        const da = pts[pts.length - 1];
+        root.add(buildDropPillar(da.x, da.y, 0, 0x34d399));
+        const l = createTextSprite('ILS DA 200′', '#34d399', 'rgba(6,28,22,0.9)', '#10b981', 0.68);
+        l.position.set(da.x, da.y + 1.8, -1.6);
+        root.add(l);
+      }
+
+      if (state.app.lpv) {
+        const pts = getLPVPath();
+        const widths = pts.map((_, i) => 4.6 * (1 - i / 40) + 0.9 * (i / 40));
+        root.add(buildRibbon(pts, widths, 0x0ea5e9, 0.22));
+        root.add(buildLine(pts, 0x38bdf8, true));
+        const da = pts[pts.length - 1];
+        root.add(buildDropPillar(da.x, da.y, 0, 0x38bdf8));
+        const l = createTextSprite('LPV DA 250′', '#38bdf8', 'rgba(8,24,40,0.9)', '#0ea5e9', 0.68);
+        l.position.set(da.x, da.y + 1.8, 1.9);
+        root.add(l);
+      }
+
+      if (state.app.lnav) {
+        const pts = getLNAVPath();
+        root.add(buildRibbon(pts, 1.8, 0xf59e0b, 0.24));
+        root.add(buildLine(pts, 0xfbbf24));
+        const fixes = [
+          { p: pts[0], t: 'FAF 1800′' }, { p: pts[1], t: 'STEP 1000′' },
+          { p: pts[4], t: 'VDP 500′' }, { p: pts[5], t: 'MAP / MDA 500′' }
+        ];
+        fixes.forEach((f, idx) => {
+          root.add(buildDropPillar(f.p.x, f.p.y, 0, 0xfbbf24));
+          const l = createTextSprite(f.t, '#fcd34d', 'rgba(34,20,6,0.9)', '#f59e0b', 0.65);
+          l.position.set(f.p.x, f.p.y + 1.8, idx === 2 ? -2.2 : 0);
+          root.add(l);
+        });
+      }
+
+      if (state.app.circling) {
+        const r = CAT_RADII[state.app.cat] * UNITS_PER_NM;
+        const h = altToY(650);
+        const cyl = new THREE.Mesh(
+          new THREE.CylinderGeometry(r, r, h, 64, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })
+        );
+        cyl.position.set(-5.25, h / 2, 0);
+        root.add(cyl);
+        const torus = new THREE.Mesh(new THREE.TorusGeometry(r, 0.09, 8, 96), new THREE.MeshBasicMaterial({ color: 0xc084fc }));
+        torus.rotation.x = Math.PI / 2;
+        torus.position.set(-5.25, h, 0);
+        root.add(torus);
+        const l = createTextSprite(`CIRCLE CAT ${state.app.cat} (${CAT_RADII[state.app.cat]} NM)`, '#d8b4fe', 'rgba(28,12,42,0.9)', '#a855f7', 0.66);
+        l.position.set(-5.25, h + 1.6, -r);
+        root.add(l);
+      }
+
+      if (state.app.missed) {
+        const curve = new THREE.CatmullRomCurve3(getMissedPath());
+        const pts = curve.getPoints(36);
+        root.add(buildRibbon(pts, 0.9, 0xf43f5e, 0.25));
+        root.add(buildLine(pts, 0xfb7185, true));
+        const end = pts[pts.length - 1];
+        const l = createTextSprite('MISSED • HOLD 2500′', '#fda4af', 'rgba(42,10,18,0.9)', '#f43f5e', 0.68);
+        l.position.set(end.x, end.y + 1.8, end.z);
+        root.add(l);
+      }
+    }
+
+    // =========================================================================
+    // 8. STYLIZED 3D AIRCRAFT
+    // =========================================================================
+    const aircraft = new THREE.Group();
+    const acBody = new THREE.Mesh(
+      new THREE.ConeGeometry(0.35, 1.4, 6),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x38bdf8, emissiveIntensity: 0.35 })
+    );
+    acBody.rotation.x = Math.PI / 2;
+    aircraft.add(acBody);
+    const acWings = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.07, 0.4), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+    acWings.position.set(0, 0, -0.05);
+    aircraft.add(acWings);
+    const acTail = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.05, 0.25), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
+    acTail.position.set(0, 0, -0.6);
+    aircraft.add(acTail);
+    const acVTail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.48, 0.3), new THREE.MeshStandardMaterial({ color: 0x38bdf8 }));
+    acVTail.position.set(0, 0.22, -0.6);
+    aircraft.add(acVTail);
+    scene.add(aircraft);
+
+    // =========================================================================
+    // 9. STAGE SWITCHING, UI BUILDER & TELEMETRY
+    // =========================================================================
+    function renderStageControls() {
+      const box = document.getElementById('stage-controls');
+      const select = document.getElementById('active-profile-select');
+      select.innerHTML = '';
+
+      if (currentStage === 'departure') {
+        box.innerHTML = `
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Departure (TERPS)</div>
+          <div class="space-y-2">
+            ${toggleRow('dep-std200', 'Std 200 ft/NM Climb', '35′ DER • Clear corridor', '#10b981', state.dep.std200)}
+            ${toggleRow('dep-diverse', '40:1 OIS Surface', '152 ft/NM + 48 ft/NM ROC', '#0ea5e9', state.dep.diverse)}
+            ${toggleRow('dep-turn400', '400′ AGL Turn Gate', 'Earliest turn altitude', '#a855f7', state.dep.turn400)}
+            ${toggleRow('dep-odp', 'ODP 300 ft/NM', 'Obstacle tower avoidance', '#f59e0b', state.dep.odp)}
+          </div>`;
+        [['std200', 'Standard 200 ft/NM'], ['odp', 'ODP 300 ft/NM (Obstacle)']].forEach(([v, t]) => select.add(new Option(t, v)));
+        if (!['std200', 'odp'].includes(activeProfile)) activeProfile = 'std200';
+        ['std200', 'diverse', 'turn400', 'odp'].forEach(k => {
+          document.getElementById(`dep-${k}`).addEventListener('change', e => {
+            state.dep[k] = e.target.checked;
+            buildDepartureStage();
+            if (e.target.checked && STUDY_DATA[k]) updateStudyCard(k);
+          });
+        });
+      } else if (currentStage === 'enroute') {
+        box.innerHTML = `
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">En Route (Airways)</div>
+          <div class="space-y-2">
+            ${toggleRow('enr-mea', 'MEA Shelves', '4,000′ → 6,000′ Nav+Obs', '#10b981', state.enr.mea)}
+            ${toggleRow('enr-moca', 'MOCA (22 NM Nav)', 'Obs clearance only >22 NM', '#f59e0b', state.enr.moca)}
+            ${toggleRow('enr-mca', 'MCA Step-Up Fix', 'Climb before crossing', '#f43f5e', state.enr.mca)}
+            ${toggleRow('enr-mra', 'MRA Intersection', 'Cross-radial reception', '#a855f7', state.enr.mra)}
+            ${toggleRow('enr-terrain', 'Terrain Ridge', '3,800′ MSL obstacle', '#64748b', state.enr.terrain)}
+          </div>`;
+        select.add(new Option('V-12 Airway Climb (MEA/MCA)', 'enroute'));
+        activeProfile = 'enroute';
+        ['mea', 'moca', 'mca', 'mra', 'terrain'].forEach(k => {
+          document.getElementById(`enr-${k}`).addEventListener('change', e => {
+            state.enr[k] = e.target.checked;
+            buildEnrouteStage();
+            if (e.target.checked && STUDY_DATA[k]) updateStudyCard(k);
+          });
+        });
+      } else if (currentStage === 'holding') {
+        box.innerHTML = `
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Holding Entry Selector</div>
+          <div class="grid grid-cols-3 gap-1 mb-2.5">
+            ${['direct', 'teardrop', 'parallel'].map(id => `
+              <button data-entry="${id}" class="entry-btn py-1.5 rounded-lg text-[11px] font-medium capitalize border transition-all ${state.hold.entry === id ? 'bg-sky-500/25 text-sky-300 border-sky-400/50' : 'bg-slate-900/70 text-slate-400 border-slate-700 hover:text-slate-200'}">${id}</button>
+            `).join('')}
+          </div>
+          <div class="space-y-2">
+            ${toggleRow('hold-sector', 'Entry Sector Pie', '70° / 110° / 180° overlay', '#38bdf8', state.hold.sector)}
+            ${toggleRow('hold-buffer', 'Protected Airspace', 'Standard holding buffer', '#64748b', state.hold.buffer)}
+          </div>`;
+        select.add(new Option(`Holding — ${state.hold.entry.toUpperCase()} Entry`, 'holding'));
+        activeProfile = 'holding';
+        box.querySelectorAll('.entry-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.hold.entry = btn.dataset.entry;
+            progress = 0;
+            buildHoldingStage();
+            renderStageControls();
+            updateStudyCard(state.hold.entry);
+          });
+        });
+        ['sector', 'buffer'].forEach(k => {
+          document.getElementById(`hold-${k}`).addEventListener('change', e => {
+            state.hold[k] = e.target.checked;
+            buildHoldingStage();
+          });
+        });
+      } else {
+        box.innerHTML = `
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Approach Profiles</div>
+          <div class="space-y-2">
+            ${toggleRow('app-ils', 'ILS (Precision)', '3° GS • DA 200 ft AGL', '#10b981', state.app.ils)}
+            ${toggleRow('app-lpv', 'RNAV (GPS) LPV', 'APV WAAS • DA 250 ft', '#0ea5e9', state.app.lpv)}
+            ${toggleRow('app-lnav', 'RNAV LNAV', 'Step-down • MDA 500 ft', '#f59e0b', state.app.lnav)}
+            <div class="p-2 rounded-xl bg-slate-900/50 border border-purple-500/20">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full bg-purple-400 shrink-0"></span>
+                  <div><div class="text-xs font-semibold text-slate-100 leading-tight">Circling Radius</div><div class="text-[10px] text-slate-400">MDA 650 ft</div></div>
+                </div>
+                <div class="relative inline-block w-9 h-5 shrink-0">
+                  <input type="checkbox" id="app-circling" class="toggle-checkbox sr-only" style="--toggle-color:#a855f7" ${state.app.circling ? 'checked' : ''}/>
+                  <label for="app-circling" class="toggle-label block w-9 h-5 rounded-full bg-slate-700 cursor-pointer transition-colors"><span class="toggle-dot absolute left-0.5 top-0.5 w-4 h-4 bg-white rounded-full transition-transform"></span></label>
+                </div>
+              </div>
+              <div class="mt-2 flex gap-1">
+                ${['A', 'B', 'C'].map(c => `<button data-cat="${c}" class="cat-btn flex-1 py-0.5 rounded text-[10px] font-medium border ${state.app.cat === c ? 'bg-purple-500/30 text-purple-200 border-purple-400/50' : 'bg-slate-800 text-slate-400 border-slate-700'}">Cat ${c}</button>`).join('')}
+              </div>
+            </div>
+            ${toggleRow('app-missed', 'Missed Approach', 'Climb & Right Hold', '#f43f5e', state.app.missed)}
+          </div>`;
+        [['ils', 'ILS (Precision — DA)'], ['lpv', 'RNAV LPV (APV)'], ['lnav', 'RNAV LNAV (Step-down)'], ['missed', 'Missed Approach Climb']].forEach(([v, t]) => select.add(new Option(t, v)));
+        if (customProcedure) select.add(new Option(`Custom: ${customProcedure.airport} ${customProcedure.procedure}`, 'custom'));
+        if (!['ils', 'lpv', 'lnav', 'missed', 'custom'].includes(activeProfile)) activeProfile = customProcedure ? 'custom' : 'ils';
+        ['ils', 'lpv', 'lnav', 'circling', 'missed'].forEach(k => {
+          document.getElementById(`app-${k}`).addEventListener('change', e => {
+            state.app[k] = e.target.checked;
+            buildApproachStage();
+            if (e.target.checked && STUDY_DATA[k]) updateStudyCard(k);
+          });
+        });
+        box.querySelectorAll('.cat-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.app.cat = btn.dataset.cat;
+            state.app.circling = true;
+            buildApproachStage();
+            renderStageControls();
+            updateStudyCard('circling');
+          });
+        });
+      }
+      select.value = activeProfile;
+    }
+
+    function toggleRow(id, title, sub, color, checked) {
+      return `
+        <div class="flex items-center justify-between p-2 rounded-xl bg-slate-900/50 border border-slate-700/40">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${color}; box-shadow:0 0 8px ${color}88"></span>
+            <div class="truncate">
+              <div class="text-xs font-semibold text-slate-100 leading-tight">${title}</div>
+              <div class="text-[10px] text-slate-400">${sub}</div>
+            </div>
+          </div>
+          <div class="relative inline-block w-9 h-5 shrink-0">
+            <input type="checkbox" id="${id}" class="toggle-checkbox sr-only" style="--toggle-color:${color}" ${checked ? 'checked' : ''} />
+            <label for="${id}" class="toggle-label block w-9 h-5 rounded-full bg-slate-700 cursor-pointer transition-colors">
+              <span class="toggle-dot absolute left-0.5 top-0.5 w-4 h-4 bg-white rounded-full transition-transform"></span>
+            </label>
+          </div>
+        </div>`;
+    }
+
+    function updateStudyCard(key) {
+      const data = STUDY_DATA[key] || STUDY_DATA.ils;
+      const card = document.getElementById('study-card');
+      card.className = `glass-panel rounded-2xl p-3 pointer-events-auto lg:w-96 border-l-4 ${data.borderClass}`;
+      const badge = document.getElementById('study-badge');
+      badge.className = `text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${data.badgeClass}`;
+      badge.textContent = data.badge;
+      document.getElementById('study-title').textContent = data.title;
+      document.getElementById('study-text').innerHTML = data.text;
+    }
+
+    let camAnim = null;
+    function snapCamera(preset) {
+      let pos, target;
+      if (currentStage === 'departure') {
+        if (preset === 'side') { pos = new THREE.Vector3(28, 8, 62); target = new THREE.Vector3(28, 5, 0); }
+        else if (preset === 'top') { pos = new THREE.Vector3(28, 82, 0.1); target = new THREE.Vector3(28, 0, 0); }
+        else { pos = new THREE.Vector3(-8, 22, 52); target = new THREE.Vector3(24, 4, 0); }
+      } else if (currentStage === 'enroute') {
+        if (preset === 'side') { pos = new THREE.Vector3(0, 12, 68); target = new THREE.Vector3(0, 7, 0); }
+        else if (preset === 'top') { pos = new THREE.Vector3(0, 88, 0.1); target = new THREE.Vector3(0, 0, 0); }
+        else { pos = new THREE.Vector3(-18, 26, 56); target = new THREE.Vector3(0, 6, 0); }
+      } else if (currentStage === 'holding') {
+        if (preset === 'side') { pos = new THREE.Vector3(-6, 8, 42); target = new THREE.Vector3(-6, 3, 4); }
+        else if (preset === 'top') { pos = new THREE.Vector3(-5, 58, 0.1); target = new THREE.Vector3(-5, 0, 4); }
+        else { pos = new THREE.Vector3(18, 28, 36); target = new THREE.Vector3(-5, 2, 4); }
+      } else {
+        if (preset === 'side') { pos = new THREE.Vector3(22, 8.5, 62); target = new THREE.Vector3(22, 4.5, 0); }
+        else if (preset === 'top') { pos = new THREE.Vector3(20, 78, 0.1); target = new THREE.Vector3(20, 0, 0); }
+        else { pos = new THREE.Vector3(42, 26, 48); target = new THREE.Vector3(16, 4, 0); }
+      }
+      camAnim = { startPos: camera.position.clone(), endPos: pos, startTarget: controls.target.clone(), endTarget: target, t: 0 };
+    }
+
+    function switchStage(stage) {
+      currentStage = stage;
+      progress = 0;
+      Object.entries(stageRoots).forEach(([k, g]) => g.visible = k === stage);
+      document.querySelectorAll('.stage-btn').forEach(b => {
+        b.className = b.dataset.stage === stage
+          ? 'stage-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-sky-500/25 text-sky-300 border border-sky-400/40'
+          : 'stage-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-300 hover:bg-slate-800/80';
+      });
+      const titles = {
+        departure: 'Stage 1 • Departure (TERPS)',
+        enroute: 'Stage 2 • En Route (Airways)',
+        holding: 'Stage 3 • Holding (Racetrack)',
+        approach: 'Stage 4 • Approach (RWY 27)'
+      };
+      document.getElementById('header-subtitle').textContent = titles[stage];
+      if (stage === 'departure') { buildDepartureStage(); updateStudyCard('std200'); }
+      if (stage === 'enroute') { buildEnrouteStage(); updateStudyCard('mea'); }
+      if (stage === 'holding') { buildHoldingStage(); updateStudyCard(state.hold.entry); }
+      if (stage === 'approach') { buildApproachStage(); updateStudyCard('ils'); }
+      renderStageControls();
+      snapCamera('orbit');
+      updateAircraftAndTelemetry();
+    }
+
+    function getActivePoints() {
+      if (currentStage === 'departure') return activeProfile === 'odp' ? getDepOdpPath() : getDepStdPath();
+      if (currentStage === 'enroute') return new THREE.CatmullRomCurve3(getEnroutePath()).getPoints(48);
+      if (currentStage === 'holding') return new THREE.CatmullRomCurve3(getHoldingEntryPoints()).getPoints(56);
+      if (activeProfile === 'custom' && customProcedure) return getCustomApproachPoints();
+      if (activeProfile === 'lpv') return getLPVPath();
+      if (activeProfile === 'lnav') return getLNAVPath();
+      if (activeProfile === 'missed') return new THREE.CatmullRomCurve3(getMissedPath()).getPoints(40);
+      return getILSPath();
+    }
+
+    function updateAircraftAndTelemetry() {
+      const pts = getActivePoints();
+      const total = pts.length - 1;
+      const idx = Math.min(Math.floor(progress * total), total - 1);
+      const frac = progress * total - idx;
+      const pos = new THREE.Vector3().lerpVectors(pts[idx], pts[idx + 1], frac);
+      aircraft.position.copy(pos);
+      aircraft.lookAt(pts[Math.min(idx + 1, total)]);
+
+      let altFt = 0, distText = '0.0 NM', phase = 'CRUISE';
+      if (currentStage === 'departure') {
+        altFt = Math.round(pos.y / (BASE_VERT_SCALE * verticalExag));
+        distText = `${(pos.x / UNITS_PER_NM).toFixed(1)} NM`;
+        phase = altFt < 400 ? 'BELOW 400′' : (activeProfile === 'odp' ? 'ODP 300 ft/NM' : 'STD 200 ft/NM');
+      } else if (currentStage === 'enroute') {
+        altFt = Math.round((pos.y / (2.2 * (verticalExag / 2.5))) * 1000);
+        distText = `${Math.round(pos.x + 30)} NM`;
+        phase = pos.x < -4 ? 'MEA 4,000′' : (pos.x < 1 ? 'MCA CLIMB' : 'MEA 6,000′');
+      } else if (currentStage === 'holding') {
+        altFt = 6000;
+        distText = `${Math.hypot(pos.x, pos.z).toFixed(1)} NM`;
+        phase = progress < 0.3 ? `${state.hold.entry.toUpperCase()} ENTRY` : 'IN HOLD';
+      } else {
+        altFt = Math.round(pos.y / (BASE_VERT_SCALE * verticalExag));
+        distText = `${Math.max(0, pos.x / UNITS_PER_NM).toFixed(1)} NM`;
+        phase = activeProfile === 'missed' ? 'MISSED CLIMB' : (progress > 0.92 ? 'DA / MAP' : activeProfile.toUpperCase());
+      }
+      document.getElementById('tel-alt').textContent = `${altFt.toLocaleString()} ft`;
+      document.getElementById('tel-dist').textContent = distText;
+      document.getElementById('tel-phase').textContent = phase;
+      document.getElementById('progress-slider').value = progress;
+      document.getElementById('progress-pct').textContent = `${Math.round(progress * 100)}%`;
+    }
+
+    // Event Bindings
+    document.querySelectorAll('.stage-btn').forEach(b => b.addEventListener('click', () => switchStage(b.dataset.stage)));
+    document.querySelectorAll('.cam-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.cam-btn').forEach(b => {
+          b.className = b === btn
+            ? 'cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all bg-sky-500/25 text-sky-300 border border-sky-400/40'
+            : 'cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all text-slate-300 hover:bg-slate-800/80 border border-transparent';
+        });
+        snapCamera(btn.dataset.cam);
+      });
+    });
+
+    document.getElementById('active-profile-select').addEventListener('change', e => {
+      activeProfile = e.target.value;
+      progress = 0;
+      if (STUDY_DATA[activeProfile]) updateStudyCard(activeProfile);
+      updateAircraftAndTelemetry();
+    });
+
+    document.getElementById('play-pause-btn').addEventListener('click', () => {
+      isPlaying = !isPlaying;
+      document.getElementById('play-icon').classList.toggle('hidden', isPlaying);
+      document.getElementById('pause-icon').classList.toggle('hidden', !isPlaying);
+      document.getElementById('play-pause-text').textContent = isPlaying ? 'Pause' : 'Play';
+    });
+    document.getElementById('reset-btn').addEventListener('click', () => { progress = 0; updateAircraftAndTelemetry(); });
+    document.getElementById('speed-btn').addEventListener('click', e => {
+      const speeds = [0.5, 1.0, 1.5, 2.0];
+      speedMultiplier = speeds[(speeds.indexOf(speedMultiplier) + 1) % speeds.length];
+      e.target.textContent = `${speedMultiplier.toFixed(1)}×`;
+    });
+    document.getElementById('progress-slider').addEventListener('input', e => {
+      progress = parseFloat(e.target.value);
+      updateAircraftAndTelemetry();
+    });
+    document.getElementById('exag-slider').addEventListener('input', e => {
+      verticalExag = parseFloat(e.target.value);
+      document.getElementById('exag-val').textContent = `${verticalExag.toFixed(1)}×`;
+      if (currentStage === 'departure') buildDepartureStage();
+      if (currentStage === 'enroute') buildEnrouteStage();
+      if (currentStage === 'holding') buildHoldingStage();
+      if (currentStage === 'approach') buildApproachStage();
+      updateAircraftAndTelemetry();
+    });
+    document.getElementById('toggle-labels').addEventListener('change', e => {
+      showLabels = e.target.checked;
+      allLabels.forEach(l => l.visible = showLabels);
+    });
+
+    // Chart Overlay Accordion & Controls
+    document.getElementById('chart-accordion-btn').addEventListener('click', () => {
+      const body = document.getElementById('chart-accordion-body');
+      const chev = document.getElementById('chart-chevron');
+      const isHidden = body.classList.toggle('hidden');
+      chev.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
+    });
+
+    // Live FAA Airport & Plate Lookup (AviationAPI wrapper over d-TPP Metafile)
+    let fetchedCharts = [];
+    async function fetchAirportCharts() {
+      const rawApt = document.getElementById('apt-lookup-input').value.trim().toUpperCase();
+      const apt = rawApt.length === 4 && rawApt.startsWith('K') ? rawApt.slice(1) : rawApt;
+      const statusEl = document.getElementById('apt-lookup-status');
+      const selectEl = document.getElementById('apt-chart-select');
+      const actionsEl = document.getElementById('apt-chart-actions');
+
+      if (!apt || apt.length < 3) {
+        statusEl.textContent = 'Enter a valid 3- or 4-letter US airport identifier (e.g. DTW, ORD).';
+        statusEl.className = 'text-[10px] text-rose-300 leading-snug';
+        return;
+      }
+
+      statusEl.textContent = `Fetching current FAA plates for ${apt}...`;
+      statusEl.className = 'text-[10px] text-sky-300 leading-snug';
+      selectEl.classList.add('hidden');
+      actionsEl.classList.add('hidden');
+
+      try {
+        const targetUrl = `https://api.aviationapi.com/v1/charts?apt=${encodeURIComponent(apt)}`;
+        const candidates = [
+          { label: 'direct', url: targetUrl },
+          { label: 'corsproxy.io', url: `https://corsproxy.io/?${encodeURIComponent(targetUrl)}` },
+          { label: 'allorigins', url: `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}` }
+        ];
+
+        let data = null;
+        let lastErr = null;
+        for (const c of candidates) {
+          try {
+            const res = await fetch(c.url);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            data = await res.json();
+            if (data && typeof data === 'object') break;
+          } catch (e) {
+            lastErr = e;
+          }
+        }
+        if (!data) throw lastErr || new Error('All endpoints failed');
+
+        const list = data[apt] || data[`K${apt}`] || Object.values(data)[0] || [];
+        if (!list.length) {
+          statusEl.textContent = `No d-TPP charts found for ${apt}.`;
+          statusEl.className = 'text-[10px] text-amber-300 leading-snug';
+          return;
+        }
+
+        // Prioritize Instrument Approach Procedures (IAP), then DPs/STARs/APD
+        const order = { IAP: 1, APD: 2, DP: 3, STAR: 4, ODP: 5 };
+        fetchedCharts = [...list].sort((a, b) => (order[a.chart_code] || 9) - (order[b.chart_code] || 9));
+
+        selectEl.innerHTML = '';
+        fetchedCharts.forEach((c, idx) => {
+          const label = `[${c.chart_code || 'CHART'}] ${c.chart_name || 'Procedure'}`;
+          selectEl.add(new Option(label, String(idx)));
+        });
+
+        selectEl.classList.remove('hidden');
+        actionsEl.classList.remove('hidden');
+        const firstUrl = fetchedCharts[0].pdf_path || '#';
+        document.getElementById('apt-external-link').href = firstUrl;
+
+        statusEl.textContent = `Loaded ${fetchedCharts.length} plates for ${apt}. Select a procedure below.`;
+        statusEl.className = 'text-[10px] text-emerald-300 leading-snug';
+      } catch (err) {
+        statusEl.textContent = `Could not reach AviationAPI (${err.message}). Try uploading a downloaded PDF below.`;
+        statusEl.className = 'text-[10px] text-rose-300 leading-snug';
+      }
+    }
+
+    document.getElementById('apt-lookup-btn').addEventListener('click', fetchAirportCharts);
+    document.getElementById('apt-lookup-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') fetchAirportCharts();
+    });
+    document.getElementById('apt-chart-select').addEventListener('change', e => {
+      const item = fetchedCharts[Number(e.target.value)];
+      if (item && item.pdf_path) {
+        document.getElementById('apt-external-link').href = item.pdf_path;
+      }
+    });
+    document.getElementById('apt-open-plate-btn').addEventListener('click', () => {
+      const item = fetchedCharts[Number(document.getElementById('apt-chart-select').value)];
+      if (!item || !item.pdf_path) return;
+      document.getElementById('plate-viewer-img').classList.add('hidden');
+      const iframe = document.getElementById('plate-viewer-pdf');
+      iframe.src = item.pdf_path;
+      iframe.classList.remove('hidden');
+      document.getElementById('plate-viewer-title').textContent = `${item.faa_ident || ''} ${item.chart_name || 'FAA Plate'}`.trim();
+      document.getElementById('toggle-plate-drawer-btn').classList.remove('hidden');
+      document.getElementById('plate-viewer-drawer').classList.remove('hidden');
+    });
+
+    document.getElementById('chart-file-input').addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+
+      if (isPdf && window.pdfjsLib) {
+        const reader = new FileReader();
+        reader.onload = async ev => {
+          try {
+            const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(ev.target.result) }).promise;
+            const page = await pdf.getPage(1);
+            const viewport = page.getViewport({ scale: 2.0 });
+            const offscreen = document.createElement('canvas');
+            offscreen.width = viewport.width;
+            offscreen.height = viewport.height;
+            const ctx = offscreen.getContext('2d');
+            await page.render({ canvasContext: ctx, viewport }).promise;
+            const dataUrl = offscreen.toDataURL('image/png');
+            const texture = new THREE.CanvasTexture(offscreen);
+            applyTextureToGroundPlane(texture, file.name, dataUrl);
+          } catch (err) {
+            console.error('PDF render error:', err);
+          }
+        };
+        reader.readAsArrayBuffer(file);
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const dataUrl = ev.target.result;
+        const loader = new THREE.TextureLoader();
+        loader.load(dataUrl, texture => {
+          applyTextureToGroundPlane(texture, file.name, dataUrl);
+        });
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // 2D Plate Viewer Drawer toggles
+    document.getElementById('toggle-plate-drawer-btn').addEventListener('click', () => {
+      document.getElementById('plate-viewer-drawer').classList.toggle('hidden');
+    });
+    document.getElementById('close-plate-drawer-btn').addEventListener('click', () => {
+      document.getElementById('plate-viewer-drawer').classList.add('hidden');
+    });
+
+    // JSON / Plate Import Accordion & Logic
+    document.getElementById('json-accordion-btn').addEventListener('click', () => {
+      const body = document.getElementById('json-accordion-body');
+      const chev = document.getElementById('json-chevron');
+      const isHidden = body.classList.toggle('hidden');
+      chev.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
+    });
+
+    function syncFormFromProcedure(spec) {
+      document.getElementById('cp-airport').value = spec.airport || '';
+      document.getElementById('cp-procedure').value = spec.procedure || '';
+      document.getElementById('cp-course').value = spec.courseDeg ?? '';
+      document.getElementById('cp-gp').value = spec.glidepathDeg ?? '';
+      document.getElementById('cp-tch').value = spec.tchFt ?? '';
+      document.getElementById('cp-da').value = spec.daFt ?? '';
+      document.getElementById('cp-missed-alt').value = spec.missed?.climbToFt ?? '';
+      document.getElementById('cp-json').value = JSON.stringify(spec, null, 2);
+    }
+
+    function updateDraftBadge() {
+      const badge = document.getElementById('draft-warning-badge');
+      if (customProcedure && showDraftBadge) {
+        badge.classList.remove('hidden');
+        document.getElementById('draft-warning-text').textContent = `UNVERIFIED DRAFT — ${customProcedure.airport} ${customProcedure.procedure} (${customProcedure.courseDeg}°)`;
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('load-dtw-btn').addEventListener('click', () => {
+      document.getElementById('cp-error').classList.add('hidden');
+      syncFormFromProcedure(DTW_ILS_21L_EXAMPLE);
+    });
+
+    document.getElementById('cp-show-draft').addEventListener('change', e => {
+      showDraftBadge = e.target.checked;
+      updateDraftBadge();
+    });
+
+    document.getElementById('cp-apply-btn').addEventListener('click', () => {
+      const errEl = document.getElementById('cp-error');
+      errEl.classList.add('hidden');
+      let parsed = null;
+      const raw = document.getElementById('cp-json').value.trim();
+      if (raw) {
+        try {
+          parsed = JSON.parse(raw);
+        } catch (e) {
+          errEl.textContent = 'Invalid JSON syntax. Please check commas and quotes.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+      } else {
+        parsed = { fixes: [], missed: {} };
+      }
+
+      // Override with clean form inputs if provided
+      if (document.getElementById('cp-airport').value) parsed.airport = document.getElementById('cp-airport').value.trim();
+      if (document.getElementById('cp-procedure').value) parsed.procedure = document.getElementById('cp-procedure').value.trim();
+      if (document.getElementById('cp-course').value) parsed.courseDeg = parseFloat(document.getElementById('cp-course').value);
+      if (document.getElementById('cp-gp').value) parsed.glidepathDeg = parseFloat(document.getElementById('cp-gp').value);
+      if (document.getElementById('cp-tch').value) parsed.tchFt = parseFloat(document.getElementById('cp-tch').value);
+      if (document.getElementById('cp-da').value) parsed.daFt = parseFloat(document.getElementById('cp-da').value);
+      if (document.getElementById('cp-missed-alt').value) {
+        parsed.missed = parsed.missed || {};
+        parsed.missed.climbToFt = parseFloat(document.getElementById('cp-missed-alt').value);
+      }
+
+      customProcedure = parsed;
+      activeProfile = 'custom';
+      syncFormFromProcedure(customProcedure);
+      updateDraftBadge();
+      switchStage('approach');
+      updateStudyCard('ils');
+    });
+
+    document.getElementById('cp-reset-btn').addEventListener('click', () => {
+      customProcedure = null;
+      activeProfile = 'ils';
+      document.getElementById('cp-error').classList.add('hidden');
+      updateDraftBadge();
+      switchStage('approach');
+    });
+
+    document.getElementById('chart-clear-btn').addEventListener('click', clearChartOverlay);
+
+    document.getElementById('chart-visible-toggle').addEventListener('change', e => {
+      chartState.visible = e.target.checked;
+      applyChartTransform();
+    });
+    document.getElementById('chart-opacity').addEventListener('input', e => {
+      const val = parseFloat(e.target.value);
+      chartState.opacity = val / 100;
+      document.getElementById('chart-opacity-val').textContent = `${val}%`;
+      applyChartTransform();
+    });
+    document.getElementById('chart-scale').addEventListener('input', e => {
+      chartState.scale = parseFloat(e.target.value);
+      document.getElementById('chart-scale-val').textContent = `${chartState.scale.toFixed(2)}×`;
+      applyChartTransform();
+    });
+    document.getElementById('chart-rot').addEventListener('input', e => {
+      chartState.rotationDeg = parseFloat(e.target.value);
+      document.getElementById('chart-rot-val').textContent = `${chartState.rotationDeg}°`;
+      applyChartTransform();
+    });
+    document.getElementById('chart-offset-x').addEventListener('input', e => {
+      chartState.offsetX = parseFloat(e.target.value);
+      document.getElementById('chart-offset-x-val').textContent = `${chartState.offsetX}`;
+      applyChartTransform();
+    });
+    document.getElementById('chart-offset-z').addEventListener('input', e => {
+      chartState.offsetZ = parseFloat(e.target.value);
+      document.getElementById('chart-offset-z-val').textContent = `${chartState.offsetZ}`;
+      applyChartTransform();
+    });
+    document.getElementById('chart-reset-btn').addEventListener('click', () => {
+      chartState.visible = true;
+      chartState.opacity = 0.7;
+      chartState.scale = 1.0;
+      chartState.rotationDeg = 0;
+      chartState.offsetX = 0;
+      chartState.offsetZ = 0;
+      document.getElementById('chart-visible-toggle').checked = true;
+      document.getElementById('chart-opacity').value = 70;
+      document.getElementById('chart-opacity-val').textContent = '70%';
+      document.getElementById('chart-scale').value = 1.0;
+      document.getElementById('chart-scale-val').textContent = '1.0×';
+      document.getElementById('chart-rot').value = 0;
+      document.getElementById('chart-rot-val').textContent = '0°';
+      document.getElementById('chart-offset-x').value = 0;
+      document.getElementById('chart-offset-x-val').textContent = '0';
+      document.getElementById('chart-offset-z').value = 0;
+      document.getElementById('chart-offset-z-val').textContent = '0';
+      applyChartTransform();
+    });
+
+    document.getElementById('toggle-panel-btn').addEventListener('click', () => {
+      document.getElementById('control-panel').classList.toggle('-translate-x-[115%]');
+    });
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Animation Loop
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (currentStage === 'approach' && alsfStrobes.length) {
+        const idx = Math.floor((now * 0.014) % alsfStrobes.length);
+        alsfStrobes.forEach((s, i) => {
+          const active = (alsfStrobes.length - 1 - i) === idx;
+          s.scale.setScalar(active ? 1.85 : 0.7);
+          s.material.color.setHex(active ? 0xffffff : 0x334155);
+        });
+      }
+
+      if (camAnim) {
+        camAnim.t += dt * 2.1;
+        const ease = 1 - Math.pow(1 - Math.min(camAnim.t, 1), 3);
+        camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, ease);
+        controls.target.lerpVectors(camAnim.startTarget, camAnim.endTarget, ease);
+        if (camAnim.t >= 1) camAnim = null;
+      }
+
+      if (isPlaying) {
+        progress += dt * 0.08 * speedMultiplier;
+        if (progress > 1) progress = 0;
+        updateAircraftAndTelemetry();
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      switchStage('approach');
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
