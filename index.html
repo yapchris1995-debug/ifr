@@ -118,6 +118,9 @@
       <button data-stage="approach" class="stage-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all bg-sky-500/25 text-sky-300 border border-sky-400/40">
         4. Approach
       </button>
+      <button data-stage="terrain" class="stage-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-300 hover:bg-slate-800/80" title="Real coordinates on 3D terrain">
+        5. Real Terrain
+      </button>
     </div>
 
     <!-- Camera View Snap Buttons -->
@@ -208,6 +211,9 @@
           <div id="apt-chart-actions" class="hidden flex gap-1.5">
             <button id="apt-open-plate-btn" type="button" class="flex-1 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-semibold transition-colors">
               Open in 2D Viewer
+            </button>
+            <button id="apt-drape-plate-btn" type="button" class="flex-1 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-semibold transition-colors" title="Download the plate and place it on the 3D terrain">
+              Drape on 3D
             </button>
             <a id="apt-external-link" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-medium transition-colors flex items-center">
               PDF ↗
@@ -488,12 +494,13 @@
       courseDeg: 216,
       glidepathDeg: 3.0,
       tchFt: 55,
-      daFt: 782,
+      daFt: 832,
       fixes: [
         { name: 'TIGRZ', distNm: 18.5, altFt: 5000 },
         { name: 'ROBBI', distNm: 15.4, altFt: 5000 },
         { name: 'BALAS', distNm: 12.2, altFt: 4000 },
-        { name: 'NESBI', distNm: 9.1, altFt: 3000 }
+        { name: 'NESBI', distNm: 9.1, altFt: 3000 },
+        { name: 'PUKLE', distNm: 5.9, altFt: 2000 }
       ],
       missed: {
         climbToFt: 1100,
@@ -619,6 +626,13 @@
         title: 'Circling Approach — Protected Area',
         text: 'Stay within the <strong>Category A/B/C protected radius</strong> at or above circling MDA until positioned for a normal descent to the landing runway.'
       },
+      geo: {
+        badge: 'Real Terrain • Georeferenced',
+        badgeClass: 'bg-lime-500/20 text-lime-300',
+        borderClass: 'border-l-lime-400',
+        title: 'DTW ILS or LOC RWY 21L on real terrain',
+        text: 'Threshold, fixes and DXO are at their published lat/lon; terrain is a real DEM with satellite imagery. Final course 216°M, <strong>GS 3.00°, TCH 55′</strong>, FAF <strong>PUKLE 2000′</strong>, DA <strong>832′</strong> (HAT 200). Upload the plate PDF and its plan view is placed automatically by matching fix names.'
+      },
       missed: {
         badge: 'Missed Approach',
         badgeClass: 'bg-rose-500/20 text-rose-300',
@@ -681,8 +695,9 @@
     };
 
     function applyChartTransform() {
+      if (typeof updatePlateDrapeUVs === 'function') updatePlateDrapeUVs();
       if (!chartOverlayMesh) return;
-      chartOverlayMesh.visible = chartState.visible;
+      chartOverlayMesh.visible = chartState.visible && currentStage !== 'terrain';
       chartOverlayMesh.material.opacity = chartState.opacity;
       chartOverlayMesh.scale.set(chartState.scale, chartState.scale, 1);
       // Plane is rotated -PI/2 on X, so Z rotation spins it horizontally on the ground
@@ -691,6 +706,7 @@
     }
 
     function clearChartOverlay() {
+      clearPlateForTerrain();
       if (chartOverlayMesh) {
         if (chartOverlayMesh.material.map) chartOverlayMesh.material.map.dispose();
         chartOverlayMesh.material.dispose();
@@ -758,7 +774,8 @@
       departure: new THREE.Group(),
       enroute: new THREE.Group(),
       holding: new THREE.Group(),
-      approach: new THREE.Group()
+      approach: new THREE.Group(),
+      terrain: new THREE.Group()
     };
     Object.values(stageRoots).forEach(g => scene.add(g));
 
@@ -1497,6 +1514,778 @@
     }
 
     // =========================================================================
+    // 7b. STAGE 5: REAL TERRAIN — GEOREFERENCED APPROACH OVER A 3D DEM
+    // =========================================================================
+    // Local frame: origin at the landing threshold, x = east, z = south (-north),
+    // 1 NM = UNITS_PER_NM scene units, heights MSL via altToY().
+    const DEG = Math.PI / 180;
+    const NM_PER_RAD = 3440.065;
+    const dms = (d, m, s = 0) => d + m / 60 + s / 3600;
+
+    // Sources: FAA 8260 form for ILS or LOC RWY 21L (Amdt 14), AirNav runway data,
+    // FAA fix/navaid coordinates (via globalair.com / fltplan.com). Verify against the current plate.
+    const GEO_PROCEDURES = {
+      DTW_ILS21L: {
+        id: 'DTW_ILS21L',
+        airport: 'DTW',
+        procedure: 'ILS or LOC RWY 21L',
+        runway: '21L',
+        locIdent: 'I-EJR 111.5',
+        magVarDeg: -7, // 7°W (runway 216°M / 209°T)
+        threshold: { lat: dms(42, 13.180920), lon: -dms(83, 20.044195), elevFt: 631.8 },
+        runwayEnd: { lat: dms(42, 11.736858), lon: -dms(83, 21.108113), elevFt: 632.8 },
+        runwayWidthFt: 150,
+        minTerrainFt: 571, // Lake Erie / Detroit River surface; the DEM carries lake-bed bathymetry below this
+        gpaDeg: 3.0,
+        tchFt: 55,
+        tdzeFt: 632,
+        daFt: 832,      // S-ILS 21L, HAT 200
+        locMdaFt: 1020, // S-LOC 21L, HAT 388
+        dmeAtThresholdNm: 1.81, // I-EJR DME reads 1.81 at the threshold (derived from fix DMEs)
+        // Approach fixes in flying order. altFt = minimum altitude from that fix to the next one (8260 segment altitudes).
+        fixes: [
+          { name: 'COUNT', role: 'IAF', dme: 24.13, altFt: 5000, computed: true },
+          { name: 'TIGRZ', role: '', dme: 18.51, altFt: 5000, lat: dms(42, 27, 49.46), lon: -dms(83, 9, 12.08) },
+          { name: 'ROBBI', role: '', dme: 15.37, altFt: 4000, lat: dms(42, 25, 4.11), lon: -dms(83, 11, 14.96) },
+          { name: 'BALAS', role: '', dme: 12.22, altFt: 3000, lat: dms(42, 22, 18.73), lon: -dms(83, 13, 17.66) },
+          { name: 'NESBI', role: 'IF', dme: 9.08, altFt: 2000, lat: dms(42, 19, 33.30), lon: -dms(83, 15, 20.18) },
+          { name: 'PUKLE', role: 'FAF', dme: 5.93, altFt: 2000, lat: dms(42, 16, 47.89), lon: -dms(83, 17, 22.50), gsIntercept: true },
+          { name: 'ZITKA', role: 'LOC only', dme: 4.05, altFt: 1400, lat: dms(42, 15, 8.69), lon: -dms(83, 18, 35.74), locOnly: true }
+        ],
+        navaids: [
+          { name: 'DXO', type: 'VOR/DME', lat: dms(42, 12, 47.29), lon: -dms(83, 21, 59.988), elevFt: 636, magVarDeg: -6 }
+        ],
+        missed: {
+          text: 'Climb to 1100 then climbing left turn to 4000 on DXO R-122 to GAAGE/DXO 16 DME and hold.',
+          climbToFt: 1100,
+          finalAltFt: 4000,
+          navaid: 'DXO',
+          radialMag: 122,
+          holdFix: { name: 'GAAGE', lat: dms(42, 5, 36.52), lon: -dms(83, 2, 42.14) },
+          // GUESS: hold entry/turn direction not taken from the plate. Assumed inbound 302°M, standard right turns.
+          holdInboundMag: 302,
+          holdTurn: 'R',
+          holdGuess: true
+        }
+      }
+    };
+
+    let geoProc = GEO_PROCEDURES.DTW_ILS21L;
+    const geoState = { imagery: true, plate: true, glidepath: true, fixes: true, missed: true };
+    const geoTerrainGroup = new THREE.Group(); // persistent; not cleared on rebuild
+    geoTerrainGroup.visible = false;
+    scene.add(geoTerrainGroup);
+    let geoTerrain = null;       // { bbox, segX, segY, elevFt: Float32Array, geometry, mesh, imageryTexture, sources }
+    let geoTerrainLoading = null;
+    let geoPlateDrape = null;    // Mesh sharing the terrain geometry with plate UVs
+    let plateGeo = null;         // { canvas, hits, fit, cropInfo, name, status }
+    let geoApproachPts = [], geoApproachMeta = [], geoMissedPts = [];
+    let geoStatusText = '';
+
+    function geoToLocal(lat, lon) {
+      const o = geoProc.threshold;
+      return {
+        e: (lon - o.lon) * DEG * NM_PER_RAD * Math.cos(o.lat * DEG),
+        n: (lat - o.lat) * DEG * NM_PER_RAD
+      };
+    }
+    function localToGeo(e, n) {
+      const o = geoProc.threshold;
+      return {
+        lat: o.lat + n / NM_PER_RAD / DEG,
+        lon: o.lon + e / (NM_PER_RAD * Math.cos(o.lat * DEG)) / DEG
+      };
+    }
+    const localToScene = (e, n, altFt) => new THREE.Vector3(e * UNITS_PER_NM, altToY(altFt), -n * UNITS_PER_NM);
+
+    // Resolve every named point to local NM coordinates (computing ones without published lat/lon)
+    function geoResolvePoints() {
+      const p = geoProc;
+      const pts = {};
+      p.fixes.forEach(f => { if (f.lat != null) pts[f.name] = { ...f, ...geoToLocal(f.lat, f.lon) }; });
+      // Unit vector pointing outbound along the final approach course (threshold -> FAF side)
+      const ref = p.fixes.filter(f => f.lat != null && f.dme != null);
+      const far = pts[ref[0].name], near = pts[ref[ref.length - 1].name];
+      const len = Math.hypot(far.e - near.e, far.n - near.n);
+      const u = { e: (far.e - near.e) / len, n: (far.n - near.n) / len };
+      p.fixes.forEach(f => {
+        if (f.lat == null && f.dme != null) {
+          const d = f.dme - p.dmeAtThresholdNm; // NM from threshold along course
+          pts[f.name] = { ...f, e: u.e * d, n: u.n * d };
+        }
+      });
+      p.navaids.forEach(n => { pts[n.name] = { ...n, ...geoToLocal(n.lat, n.lon) }; });
+      const hf = p.missed.holdFix;
+      pts[hf.name] = { ...hf, ...geoToLocal(hf.lat, hf.lon) };
+      const end = geoToLocal(p.runwayEnd.lat, p.runwayEnd.lon);
+      return { pts, u, end };
+    }
+
+    function geoBBox() {
+      const { pts, end } = geoResolvePoints();
+      const all = [...Object.values(pts), end, { e: 0, n: 0 }];
+      const margin = 4;
+      return {
+        e0: Math.floor(Math.min(...all.map(p => p.e)) - margin),
+        e1: Math.ceil(Math.max(...all.map(p => p.e)) + margin),
+        n0: Math.floor(Math.min(...all.map(p => p.n)) - margin),
+        n1: Math.ceil(Math.max(...all.map(p => p.n)) + margin)
+      };
+    }
+
+    // ---------- Web-Mercator tile mosaics (elevation + imagery) ----------
+    function lonLatToWorldPx(lon, lat, z) {
+      const n = 256 * Math.pow(2, z);
+      const s = Math.sin(lat * DEG);
+      return { x: (lon + 180) / 360 * n, y: (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n };
+    }
+    function loadImage(url) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error(`tile failed: ${url}`));
+        img.src = url;
+      });
+    }
+    async function loadMosaic(bbox, z, urlFn) {
+      const nw = localToGeo(bbox.e0, bbox.n1), se = localToGeo(bbox.e1, bbox.n0);
+      const a = lonLatToWorldPx(nw.lon, nw.lat, z), b = lonLatToWorldPx(se.lon, se.lat, z);
+      const tx0 = Math.floor(a.x / 256), ty0 = Math.floor(a.y / 256);
+      const tx1 = Math.floor(b.x / 256), ty1 = Math.floor(b.y / 256);
+      const canvas = document.createElement('canvas');
+      canvas.width = (tx1 - tx0 + 1) * 256;
+      canvas.height = (ty1 - ty0 + 1) * 256;
+      const ctx = canvas.getContext('2d');
+      const jobs = [];
+      let failed = 0;
+      for (let ty = ty0; ty <= ty1; ty++) {
+        for (let tx = tx0; tx <= tx1; tx++) {
+          jobs.push(loadImage(urlFn(z, tx, ty))
+            .then(img => ctx.drawImage(img, (tx - tx0) * 256, (ty - ty0) * 256))
+            .catch(() => { failed++; }));
+        }
+      }
+      await Promise.all(jobs);
+      return { canvas, ctx, z, originX: tx0 * 256, originY: ty0 * 256, failed, total: jobs.length };
+    }
+    function pickZoom(bbox, maxZ, maxPx) {
+      for (let z = maxZ; z > 6; z--) {
+        const nw = localToGeo(bbox.e0, bbox.n1), se = localToGeo(bbox.e1, bbox.n0);
+        const a = lonLatToWorldPx(nw.lon, nw.lat, z), b = lonLatToWorldPx(se.lon, se.lat, z);
+        if ((b.x - a.x) + 512 <= maxPx && (b.y - a.y) + 512 <= maxPx) return z;
+      }
+      return 7;
+    }
+
+    const TERRAIN_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+    const IMAGERY_URL = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+
+    function setGeoStatus(text) {
+      geoStatusText = text;
+      const el = document.getElementById('geo-status');
+      if (el) el.textContent = text;
+    }
+
+    async function loadGeoTerrain() {
+      if (geoTerrain && geoTerrain.procId === geoProc.id) return geoTerrain;
+      if (geoTerrainLoading) return geoTerrainLoading;
+      geoTerrainLoading = (async () => {
+        const bbox = geoBBox();
+        setGeoStatus('Loading elevation tiles…');
+        const demZ = pickZoom(bbox, 12, 2048);
+        let dem = null, demPixels = null;
+        try {
+          dem = await loadMosaic(bbox, demZ, TERRAIN_URL);
+          demPixels = dem.failed < dem.total ? dem.ctx.getImageData(0, 0, dem.canvas.width, dem.canvas.height).data : null;
+        } catch (e) {
+          demPixels = null; // tainted canvas or network error
+        }
+        setGeoStatus('Loading satellite imagery…');
+        const imgZ = pickZoom(bbox, 14, 4096);
+        let imagery = null;
+        try {
+          imagery = await loadMosaic(bbox, imgZ, IMAGERY_URL);
+          if (imagery.failed === imagery.total) imagery = null;
+        } catch (e) { imagery = null; }
+
+        const spanE = bbox.e1 - bbox.e0, spanN = bbox.n1 - bbox.n0;
+        const segX = Math.round(Math.min(260, spanE * 7)), segY = Math.round(Math.min(260, spanN * 7));
+        const nVerts = (segX + 1) * (segY + 1);
+        const elevFt = new Float32Array(nVerts);
+        const uv = new Float32Array(nVerts * 2);
+        const fallbackElev = geoProc.threshold.elevFt;
+        const demW = dem ? dem.canvas.width : 0, demH = dem ? dem.canvas.height : 0;
+        const sampleDem = (px, py) => {
+          const x = Math.min(Math.max(px, 0), demW - 1.001), y = Math.min(Math.max(py, 0), demH - 1.001);
+          const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+          const h = (xx, yy) => {
+            const i = (yy * demW + xx) * 4;
+            return demPixels[i] * 256 + demPixels[i + 1] + demPixels[i + 2] / 256 - 32768;
+          };
+          const m = h(x0, y0) * (1 - fx) * (1 - fy) + h(x0 + 1, y0) * fx * (1 - fy) + h(x0, y0 + 1) * (1 - fx) * fy + h(x0 + 1, y0 + 1) * fx * fy;
+          return m * 3.28084;
+        };
+        let k = 0;
+        for (let j = 0; j <= segY; j++) {
+          const n = bbox.n1 - (j / segY) * spanN;
+          for (let i = 0; i <= segX; i++) {
+            const e = bbox.e0 + (i / segX) * spanE;
+            const g = localToGeo(e, n);
+            if (demPixels) {
+              const p = lonLatToWorldPx(g.lon, g.lat, demZ);
+              const v = sampleDem(p.x - dem.originX, p.y - dem.originY);
+              elevFt[k] = Number.isFinite(v) && v > -1500 ? Math.max(v, geoProc.minTerrainFt ?? 0) : fallbackElev;
+            } else {
+              elevFt[k] = fallbackElev;
+            }
+            if (imagery) {
+              const p = lonLatToWorldPx(g.lon, g.lat, imgZ);
+              uv[k * 2] = (p.x - imagery.originX) / imagery.canvas.width;
+              uv[k * 2 + 1] = 1 - (p.y - imagery.originY) / imagery.canvas.height;
+            }
+            k++;
+          }
+        }
+        const positions = new Float32Array(nVerts * 3);
+        const colors = new Float32Array(nVerts * 3);
+        const indices = [];
+        for (let j = 0; j < segY; j++) {
+          for (let i = 0; i < segX; i++) {
+            const a = j * (segX + 1) + i, b = a + 1, c = a + segX + 1, d = c + 1;
+            indices.push(a, c, b, b, c, d);
+          }
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geometry.setIndex(indices);
+
+        let imageryTexture = null;
+        if (imagery) {
+          imageryTexture = new THREE.CanvasTexture(imagery.canvas);
+          imageryTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        }
+        const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: 0xffffff }));
+        mesh.renderOrder = 0;
+        geoTerrainGroup.add(mesh);
+
+        geoTerrain = {
+          procId: geoProc.id, bbox, segX, segY, elevFt, geometry, mesh, imageryTexture,
+          demOk: !!demPixels, imageryOk: !!imagery,
+          sources: {
+            dem: demPixels ? `Terrarium DEM z${demZ}` : 'flat (DEM failed)',
+            imagery: imagery ? `Esri World Imagery z${imgZ}` : 'shaded relief (imagery failed)'
+          }
+        };
+        updateGeoTerrainHeights();
+        applyGeoTerrainMaterial();
+        setGeoStatus(`Terrain: ${geoTerrain.sources.dem} • ${geoTerrain.sources.imagery}`);
+        geoTerrainLoading = null;
+        return geoTerrain;
+      })();
+      return geoTerrainLoading;
+    }
+
+    function updateGeoTerrainHeights() {
+      if (!geoTerrain) return;
+      const { bbox, segX, segY, elevFt, geometry } = geoTerrain;
+      const pos = geometry.attributes.position.array;
+      const col = geometry.attributes.color.array;
+      let minE = Infinity, maxE = -Infinity;
+      for (let i = 0; i < elevFt.length; i++) { minE = Math.min(minE, elevFt[i]); maxE = Math.max(maxE, elevFt[i]); }
+      const range = Math.max(maxE - minE, 50);
+      let k = 0;
+      for (let j = 0; j <= segY; j++) {
+        const n = bbox.n1 - (j / segY) * (bbox.n1 - bbox.n0);
+        for (let i = 0; i <= segX; i++) {
+          const e = bbox.e0 + (i / segX) * (bbox.e1 - bbox.e0);
+          pos[k * 3] = e * UNITS_PER_NM;
+          pos[k * 3 + 1] = altToY(elevFt[k]);
+          pos[k * 3 + 2] = -n * UNITS_PER_NM;
+          const t = (elevFt[k] - minE) / range; // hypsometric tint for the no-imagery mode
+          col[k * 3] = 0.16 + 0.5 * t; col[k * 3 + 1] = 0.30 + 0.35 * t; col[k * 3 + 2] = 0.20 + 0.2 * t;
+          k++;
+        }
+      }
+      geometry.attributes.position.needsUpdate = true;
+      geometry.attributes.color.needsUpdate = true;
+      geometry.computeVertexNormals();
+      geometry.computeBoundingSphere();
+    }
+
+    function applyGeoTerrainMaterial() {
+      if (!geoTerrain) return;
+      const m = geoTerrain.mesh.material;
+      const useImg = geoState.imagery && geoTerrain.imageryTexture;
+      m.map = useImg ? geoTerrain.imageryTexture : null;
+      m.vertexColors = !useImg;
+      m.needsUpdate = true;
+    }
+
+    // Ground height (ft MSL) under a local point, bilinear from the DEM grid
+    function geoGroundFt(e, n) {
+      if (!geoTerrain) return geoProc.threshold.elevFt;
+      const { bbox, segX, segY, elevFt } = geoTerrain;
+      const fx = (e - bbox.e0) / (bbox.e1 - bbox.e0) * segX;
+      const fy = (bbox.n1 - n) / (bbox.n1 - bbox.n0) * segY;
+      if (fx < 0 || fy < 0 || fx > segX || fy > segY) return geoProc.threshold.elevFt;
+      const i = Math.min(Math.floor(fx), segX - 1), j = Math.min(Math.floor(fy), segY - 1);
+      const tx = fx - i, ty = fy - j, w = segX + 1;
+      return elevFt[j * w + i] * (1 - tx) * (1 - ty) + elevFt[j * w + i + 1] * tx * (1 - ty) +
+        elevFt[(j + 1) * w + i] * (1 - tx) * ty + elevFt[(j + 1) * w + i + 1] * tx * ty;
+    }
+
+    // ---------- Geometry helpers for arbitrary headings ----------
+    function geoRibbon(points, halfWidths, color, opacity = 0.28) {
+      const positions = [], indices = [];
+      for (let i = 0; i < points.length; i++) {
+        const a = points[Math.max(i - 1, 0)], b = points[Math.min(i + 1, points.length - 1)];
+        const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+        const px = -dz / l, pz = dx / l;
+        const hw = Array.isArray(halfWidths) ? halfWidths[i] : halfWidths;
+        const p = points[i];
+        positions.push(p.x - px * hw, p.y, p.z - pz * hw, p.x + px * hw, p.y, p.z + pz * hw);
+        if (i < points.length - 1) { const s = i * 2; indices.push(s, s + 1, s + 2, s + 1, s + 3, s + 2); }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }));
+    }
+    function geoPillar(e, n, altFt, color) {
+      const top = localToScene(e, n, altFt);
+      const bottom = localToScene(e, n, geoGroundFt(e, n));
+      return buildLine([bottom, top], color, true);
+    }
+    function lerpLocal(a, b, t) { return { e: a.e + (b.e - a.e) * t, n: a.n + (b.n - a.n) * t }; }
+    function bearingTrue(a, b) { return (Math.atan2(b.e - a.e, b.n - a.n) / DEG + 360) % 360; }
+    function moveLocal(p, brgDeg, distNm) { return { e: p.e + Math.sin(brgDeg * DEG) * distNm, n: p.n + Math.cos(brgDeg * DEG) * distNm }; }
+
+    // Build the approach path (min-altitude staircase, then glideslope) and the missed approach
+    function geoBuildPaths() {
+      const p = geoProc;
+      const { pts, u, end } = geoResolvePoints();
+      const gsFtPerNm = Math.tan(p.gpaDeg * DEG) * FEET_PER_NM;
+      const thrCrossFt = p.threshold.elevFt + p.tchFt;
+      const along = q => q.e * u.e + q.n * u.n; // NM from threshold along course
+      const route = p.fixes.filter(f => !f.locOnly).map(f => pts[f.name]);
+      const out = [], meta = [];
+      const push = (q, alt, label) => { out.push({ e: q.e, n: q.n, alt }); meta.push(label); };
+      for (let i = 0; i < route.length; i++) {
+        const f = route[i];
+        const prevAlt = i > 0 ? route[i - 1].altFt : f.altFt;
+        push(f, prevAlt, f.name);
+        const next = route[i + 1];
+        if (f.gsIntercept || !next) break;
+        // Cross the fix at the previous segment's minimum, then descend to this segment's minimum within ~1 NM
+        const legNm = Math.hypot(next.e - f.e, next.n - f.n);
+        const q = lerpLocal(f, next, Math.min(1.0, legNm * 0.4) / legNm);
+        push(q, f.altFt, `${f.name} → ${next.name}`);
+      }
+      // Glideslope from the intercept fix to DA, then dashed to threshold crossing height
+      const gsFix = route.find(f => f.gsIntercept) || route[route.length - 1];
+      const dGs = along(gsFix);
+      const dDa = (p.daFt - thrCrossFt) / gsFtPerNm;
+      const nSteps = 30;
+      for (let s = 1; s <= nSteps; s++) {
+        const d = dGs + (dDa - dGs) * (s / nSteps);
+        push({ e: u.e * d, n: u.n * d }, thrCrossFt + d * gsFtPerNm, s === nSteps ? 'DA' : 'ILS GS');
+      }
+      geoApproachMeta = meta;
+
+      // Missed: straight ahead to climbToFt, left/right turn onto the navaid radial, climb to final alt at the hold fix
+      const m = p.missed;
+      const nav = pts[m.navaid], hold = pts[m.holdFix.name];
+      const daPt = { e: u.e * dDa, n: u.n * dDa };
+      const crs = bearingTrue({ e: 0, n: 0 }, end); // runway heading (true)
+      const climbGrad = 400; // ft/NM straight-ahead climb (illustrative)
+      const distToClimb = Math.max((m.climbToFt - p.daFt) / climbGrad, 0.3);
+      const turnStart = moveLocal(daPt, crs, distToClimb);
+      const radialTrue = (m.radialMag + (p.navaids.find(n => n.name === m.navaid)?.magVarDeg ?? p.magVarDeg) + 360) % 360;
+      const missed = [{ ...daPt, alt: p.daFt }, { ...turnStart, alt: m.climbToFt }];
+      // Turn toward the radial: 1.3 NM radius arc (illustrative)
+      const R = 1.3;
+      const sign = -1; // left turn per "climbing left turn"
+      const center = moveLocal(turnStart, crs + sign * 90, R);
+      let hdg = crs;
+      const targetHdg = (radialTrue + 360) % 360;
+      let alt = m.climbToFt;
+      for (let k = 0; k < 40; k++) {
+        let diff = ((targetHdg - hdg + 540) % 360) - 180;
+        if (Math.abs(diff) < 5) break;
+        hdg = (hdg + sign * 5 + 360) % 360;
+        alt += 300 * (R * 5 * DEG);
+        const q = moveLocal(center, hdg - sign * 90, R);
+        missed.push({ ...q, alt });
+      }
+      // Join the radial: closest point on the radial ahead of us, then fly the radial to the hold fix
+      const last = missed[missed.length - 1];
+      const rv = { e: Math.sin(radialTrue * DEG), n: Math.cos(radialTrue * DEG) };
+      const t = Math.max(((last.e - nav.e) * rv.e + (last.n - nav.n) * rv.n) + 1.5, 0);
+      const join = { e: nav.e + rv.e * t, n: nav.n + rv.n * t };
+      const climbAlt = d => Math.min(m.finalAltFt, alt + d * 300);
+      const dJoin = Math.hypot(join.e - last.e, join.n - last.n);
+      missed.push({ ...join, alt: climbAlt(dJoin) });
+      const dHold = Math.hypot(hold.e - join.e, hold.n - join.n);
+      for (let s = 1; s <= 10; s++) {
+        const q = lerpLocal(join, hold, s / 10);
+        missed.push({ ...q, alt: climbAlt(dJoin + dHold * s / 10) });
+      }
+      geoMissedPts = missed;
+      geoApproachPts = out;
+      return { pts, u, end, gsFtPerNm, thrCrossFt, dDa, dGs, radialTrue, nav, hold };
+    }
+
+    function geoHoldPoints(hold, inboundTrue, turn, altFt) {
+      // 1-minute legs at ~200 KTAS ≈ 3.3 NM, standard-rate turn radius ≈ 1.1 NM (illustrative)
+      const leg = 3.3, R = 1.1, s = turn === 'L' ? -1 : 1;
+      const outbound = (inboundTrue + 180) % 360;
+      const pts = [];
+      const inboundStart = moveLocal(hold, outbound, leg);
+      // inbound leg (start -> fix)
+      for (let i = 0; i <= 6; i++) pts.push(lerpLocal(inboundStart, hold, i / 6));
+      // turn at fix (180°) to outbound
+      const c1 = moveLocal(hold, inboundTrue + s * 90, R);
+      for (let a = 0; a <= 180; a += 15) pts.push(moveLocal(c1, inboundTrue - s * 90 + s * a, R));
+      const outStart = pts[pts.length - 1];
+      const outEnd = moveLocal(outStart, outbound, leg);
+      for (let i = 1; i <= 6; i++) pts.push(lerpLocal(outStart, outEnd, i / 6));
+      const c2 = moveLocal(outEnd, outbound + s * 90, R);
+      for (let a = 0; a <= 180; a += 15) pts.push(moveLocal(c2, outbound - s * 90 + s * a, R));
+      return pts.map(q => localToScene(q.e, q.n, altFt));
+    }
+
+    function buildTerrainStage() {
+      const root = stageRoots.terrain;
+      clearGroup(root);
+      const p = geoProc;
+      const g = geoBuildPaths();
+      const { pts, u, end } = g;
+
+      // Runway (true length; width drawn 4× for visibility)
+      const lenNm = Math.hypot(end.e, end.n);
+      const rwy = buildRunwayMesh(lenNm * UNITS_PER_NM, Math.max(p.runwayWidthFt / FEET_PER_NM * UNITS_PER_NM * 4, 0.6), p.runway);
+      const dx = end.e, dz = -end.n;
+      rwy.rotation.y = Math.atan2(dz, -dx);
+      rwy.position.y = altToY(p.threshold.elevFt) + 0.12;
+      root.add(rwy);
+      const thrLbl = createTextSprite(`RWY ${p.runway} THR ${Math.round(p.threshold.elevFt)}′`, '#e2e8f0', 'rgba(10,17,30,0.9)', '#94a3b8', 1.0);
+      thrLbl.position.set(0, altToY(p.threshold.elevFt) + 2.2, 0);
+      root.add(thrLbl);
+
+      // Localizer course line along the ground out to the first fix
+      const firstFix = pts[p.fixes[0].name];
+      const locLine = [];
+      const dMax = firstFix.e * u.e + firstFix.n * u.n;
+      for (let d = 0; d <= dMax; d += 0.5) locLine.push(localToScene(u.e * d, u.n * d, geoGroundFt(u.e * d, u.n * d) + 30));
+      root.add(buildLine(locLine, 0x7dd3fc, true));
+
+      // Approach path
+      const approachScene = geoApproachPts.map(q => localToScene(q.e, q.n, q.alt));
+      const gsStart = geoApproachMeta.indexOf('ILS GS') - 1;
+      if (geoState.glidepath) {
+        const stair = approachScene.slice(0, gsStart + 1);
+        root.add(geoRibbon(stair, 0.9, 0x38bdf8, 0.18));
+        root.add(buildLine(stair, 0x7dd3fc));
+        const gs = approachScene.slice(gsStart);
+        const widths = gs.map((_, i) => 3.0 * (1 - i / (gs.length - 1)) + 0.5 * (i / (gs.length - 1)));
+        root.add(geoRibbon(gs, widths, 0x10b981, 0.3));
+        root.add(buildLine(gs, 0x34d399));
+        // Below DA: dashed to threshold crossing height
+        const da = gs[gs.length - 1];
+        root.add(buildLine([da, localToScene(0, 0, g.thrCrossFt)], 0x34d399, true));
+        // DA gate
+        const daLocal = geoApproachPts[geoApproachPts.length - 1];
+        root.add(geoPillar(daLocal.e, daLocal.n, p.daFt, 0x34d399));
+        const daLbl = createTextSprite(`DA ${p.daFt}′ (HAT ${p.daFt - p.tdzeFt}) • LOC MDA ${p.locMdaFt}′`, '#6ee7b7', 'rgba(6,28,22,0.92)', '#10b981', 1.0);
+        daLbl.position.copy(da).add(new THREE.Vector3(0, 3.2, 0));
+        root.add(daLbl);
+      }
+
+      // Fixes
+      if (geoState.fixes) {
+        const route = p.fixes.filter(f => !f.locOnly);
+        p.fixes.forEach(f => {
+          const q = pts[f.name];
+          // Cross at the previous segment's minimum; the printed altitude applies after the fix
+          const ri = route.indexOf(f);
+          const crossFt = f.locOnly ? f.altFt : (ri > 0 ? route[ri - 1].altFt : f.altFt);
+          const color = f.locOnly ? 0xfbbf24 : (f.role === 'FAF' ? 0x34d399 : 0x38bdf8);
+          root.add(geoPillar(q.e, q.n, crossFt, color));
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(0.7, 14, 14), new THREE.MeshBasicMaterial({ color: f.computed ? 0x94a3b8 : 0xfef08a }));
+          dot.position.copy(localToScene(q.e, q.n, crossFt));
+          root.add(dot);
+          const role = f.role ? ` (${f.role})` : '';
+          const est = f.computed ? ' ~est' : '';
+          const lbl = createTextSprite(`${f.name}${role} ${f.altFt}′ • ${f.dme} DME${est}`, f.locOnly ? '#fcd34d' : '#bae6fd', 'rgba(8,24,40,0.92)', f.locOnly ? '#f59e0b' : '#38bdf8', 1.0);
+          lbl.position.copy(dot.position).add(new THREE.Vector3(0, 3.0, 0));
+          root.add(lbl);
+        });
+        p.navaids.forEach(nv => {
+          const q = pts[nv.name];
+          const st = buildVORStation(q.e * UNITS_PER_NM, -q.n * UNITS_PER_NM, nv.name);
+          st.position.y = altToY(geoGroundFt(q.e, q.n));
+          root.add(st);
+        });
+      }
+
+      // Missed approach + hold
+      if (geoState.missed) {
+        const m = p.missed;
+        const mPts = new THREE.CatmullRomCurve3(geoMissedPts.map(q => localToScene(q.e, q.n, q.alt))).getPoints(80);
+        root.add(geoRibbon(mPts, 0.7, 0xf43f5e, 0.22));
+        root.add(buildLine(mPts, 0xfb7185, true));
+        const inboundTrue = (m.holdInboundMag + (p.navaids.find(n => n.name === m.navaid)?.magVarDeg ?? p.magVarDeg) + 360) % 360;
+        const holdPts = geoHoldPoints(g.hold, inboundTrue, m.holdTurn, m.finalAltFt);
+        root.add(buildLine(holdPts, 0xfda4af, true));
+        root.add(geoPillar(g.hold.e, g.hold.n, m.finalAltFt, 0xfb7185));
+        const hl = createTextSprite(`${m.holdFix.name} • HOLD ${m.finalAltFt}′${m.holdGuess ? ' (hold shape assumed)' : ''}`, '#fda4af', 'rgba(42,10,18,0.92)', '#f43f5e', 1.0);
+        hl.position.copy(localToScene(g.hold.e, g.hold.n, m.finalAltFt)).add(new THREE.Vector3(0, 3.0, 0));
+        root.add(hl);
+        // DXO R-122 radial on the ground
+        const radialLine = [];
+        for (let d = 0; d <= 17; d += 0.5) {
+          const q = moveLocal(g.nav, g.radialTrue, d);
+          radialLine.push(localToScene(q.e, q.n, geoGroundFt(q.e, q.n) + 30));
+        }
+        root.add(buildLine(radialLine, 0xf43f5e, true));
+        const rl = createTextSprite(`${m.navaid} R-${m.radialMag}`, '#fda4af', 'rgba(42,10,18,0.85)', '#f43f5e', 0.8);
+        const rq = moveLocal(g.nav, g.radialTrue, 8);
+        rl.position.copy(localToScene(rq.e, rq.n, geoGroundFt(rq.e, rq.n) + 300));
+        root.add(rl);
+      }
+      allLabels.forEach(l => l.visible = showLabels);
+    }
+
+    // ---------- Plate georeferencing (PDF text layer → fix positions) ----------
+    function similarityFit(pairs) {
+      // pairs: [{x, y (plate px, y down), e, n}] → e,n = [a -b; b a]·(x, -y) + t
+      const N = pairs.length;
+      let mx = 0, my = 0, me = 0, mn = 0;
+      pairs.forEach(p => { mx += p.x; my += -p.y; me += p.e; mn += p.n; });
+      mx /= N; my /= N; me /= N; mn /= N;
+      let sxx = 0, sa = 0, sb = 0;
+      pairs.forEach(p => {
+        const qx = p.x - mx, qy = -p.y - my, de = p.e - me, dn = p.n - mn;
+        sxx += qx * qx + qy * qy;
+        sa += qx * de + qy * dn;
+        sb += qx * dn - qy * de;
+      });
+      if (sxx < 1e-9) return null;
+      const a = sa / sxx, b = sb / sxx;
+      return { a, b, tx: me - (a * mx - b * my), ty: mn - (b * mx + a * my) };
+    }
+    const fitApply = (f, x, y) => ({ e: f.a * x - f.b * (-y) + f.tx, n: f.b * x + f.a * (-y) + f.ty });
+    function fitInverse(f, e, n) {
+      const s = f.a * f.a + f.b * f.b, de = e - f.tx, dn = n - f.ty;
+      const qx = (f.a * de + f.b * dn) / s, qy = (-f.b * de + f.a * dn) / s;
+      return { x: qx, y: -qy };
+    }
+
+    async function extractPlateText(page, viewport) {
+      const tc = await page.getTextContent();
+      const items = [];
+      tc.items.forEach(it => {
+        const str = (it.str || '').trim();
+        if (!str) return;
+        const t = it.transform;
+        const [vx, vy] = viewport.convertToViewportPoint(t[4], t[5]);
+        const fh = Math.hypot(t[2], t[3]) * viewport.scale;
+        const w = (it.width || str.length * fh * 0.6) * viewport.scale;
+        items.push({ str, x: vx, y: vy, w, h: fh });
+      });
+      return items;
+    }
+
+    function findFixHits(items, known) {
+      const hits = [];
+      items.forEach(it => {
+        const up = it.str.toUpperCase();
+        Object.keys(known).forEach(name => {
+          const re = new RegExp(`(^|[^A-Z])${name}([^A-Z]|$)`);
+          const m = up.match(re);
+          if (!m) return;
+          const idx = up.indexOf(name);
+          const cx = it.x + it.w * ((idx + name.length / 2) / Math.max(up.length, 1));
+          hits.push({ name, x: cx, y: it.y - it.h * 0.35, e: known[name].e, n: known[name].n });
+        });
+      });
+      return hits;
+    }
+
+    // Find horizontal/vertical frame rules and return the section of the page holding most fix hits (the plan view)
+    function detectPlanView(canvas, hits) {
+      const W = canvas.width, H = canvas.height;
+      const data = canvas.getContext('2d').getImageData(0, 0, W, H).data;
+      const dark = (x, y) => { const i = (y * W + x) * 4; return data[i] + data[i + 1] + data[i + 2] < 330; };
+      const rows = [];
+      for (let y = 0; y < H; y++) {
+        let c = 0;
+        for (let x = 0; x < W; x += 2) if (dark(x, y)) c++;
+        if (c > 0.3 * W) rows.push(y); // c counts every other pixel → >60% of the width
+      }
+      const rules = [];
+      rows.forEach(y => { if (!rules.length || y - rules[rules.length - 1].y1 > 3) rules.push({ y0: y, y1: y }); else rules[rules.length - 1].y1 = y; });
+      const edges = [0, ...rules.map(r => (r.y0 + r.y1) / 2), H];
+      let best = { y0: 0, y1: H, count: -1 };
+      for (let i = 0; i < edges.length - 1; i++) {
+        const y0 = edges[i], y1 = edges[i + 1];
+        if (y1 - y0 < H * 0.15) continue;
+        const names = new Set(hits.filter(h => h.y > y0 && h.y < y1).map(h => h.name));
+        if (names.size > best.count) best = { y0, y1, count: names.size };
+      }
+      // Vertical rules within that band
+      const bandH = best.y1 - best.y0;
+      const cols = [];
+      for (let x = 0; x < W; x++) {
+        let c = 0;
+        for (let y = Math.floor(best.y0) + 4; y < best.y1 - 4; y += 2) if (dark(x, y)) c++;
+        if (c > 0.3 * bandH) cols.push(x);
+      }
+      const left = cols.filter(x => x < W * 0.3), right = cols.filter(x => x > W * 0.7);
+      const x0 = left.length ? Math.max(...left) + 2 : 0;
+      const x1 = right.length ? Math.min(...right) - 2 : W;
+      return { x0, x1, y0: Math.ceil(best.y0) + 3, y1: Math.floor(best.y1) - 3 };
+    }
+
+    function georefPlate(canvas, items) {
+      const { pts } = geoResolvePoints();
+      const known = {};
+      Object.values(pts).forEach(p => { if (!p.computed) known[p.name] = p; });
+      let hits = findFixHits(items, known);
+      const names = new Set(hits.map(h => h.name));
+      if (names.size < 2) return { ok: false, reason: `found ${names.size} known fix name(s) in the PDF text` };
+      const crop = detectPlanView(canvas, hits);
+      hits = hits.filter(h => h.x > crop.x0 && h.x < crop.x1 && h.y > crop.y0 && h.y < crop.y1)
+        .map(h => ({ ...h, x: h.x - crop.x0, y: h.y - crop.y0 }));
+      // RANSAC over pairs of hits with different names
+      const residual = (f, h) => { const q = fitApply(f, h.x, h.y); return Math.hypot(q.e - h.e, q.n - h.n); };
+      const bestPerName = f => {
+        const m = {};
+        hits.forEach(h => { const r = residual(f, h); if (!m[h.name] || r < m[h.name].r) m[h.name] = { h, r }; });
+        return Object.values(m);
+      };
+      let best = null;
+      for (let i = 0; i < hits.length; i++) {
+        for (let j = i + 1; j < hits.length; j++) {
+          if (hits[i].name === hits[j].name || Math.hypot(hits[i].x - hits[j].x, hits[i].y - hits[j].y) < 30) continue;
+          const f = similarityFit([hits[i], hits[j]]);
+          if (!f) continue;
+          const per = bestPerName(f).filter(o => o.r < 1.0);
+          const score = per.length * 100 - per.reduce((s, o) => s + o.r, 0);
+          if (!best || score > best.score) best = { score, inliers: per.map(o => o.h) };
+        }
+      }
+      if (!best || best.inliers.length < 2) return { ok: false, reason: 'fix labels did not agree on a placement' };
+      const fit = similarityFit(best.inliers);
+      const rms = Math.sqrt(best.inliers.reduce((s, h) => s + residual(fit, h) ** 2, 0) / best.inliers.length);
+      const out = document.createElement('canvas');
+      const cw = crop.x1 - crop.x0, ch = crop.y1 - crop.y0;
+      out.width = cw + 4; out.height = ch + 4; // 2px transparent border so clamped UVs fade out
+      out.getContext('2d').drawImage(canvas, crop.x0, crop.y0, cw, ch, 2, 2, cw, ch);
+      // Account for the 2px border: a pixel in `out` is crop pixel + 2
+      const t = fitApply(fit, -2, -2);
+      const fitShifted = { ...fit, tx: t.e, ty: t.n };
+      return {
+        ok: true, fit: fitShifted, canvas: out, rms,
+        used: best.inliers.map(h => h.name),
+        confidence: best.inliers.length >= 3 ? 'auto' : 'low'
+      };
+    }
+
+    function defaultPlateFit(canvas) {
+      // No georef: centre the image on the threshold, ~20 NM wide, north up
+      const s = 20 / canvas.width;
+      return { a: s, b: 0, tx: -canvas.width / 2 * s, ty: canvas.height / 2 * s };
+    }
+
+    function buildPlateDrape() {
+      if (geoPlateDrape) {
+        geoTerrainGroup.remove(geoPlateDrape);
+        geoPlateDrape.geometry.dispose();
+        geoPlateDrape.material.map?.dispose();
+        geoPlateDrape.material.dispose();
+        geoPlateDrape = null;
+      }
+      if (!plateGeo || !geoTerrain) return;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', geoTerrain.geometry.attributes.position);
+      geo.setIndex(geoTerrain.geometry.index);
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geoTerrain.elevFt.length * 2), 2));
+      const tex = new THREE.CanvasTexture(plateGeo.canvas);
+      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex, transparent: true, opacity: chartState.opacity, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4
+      });
+      geoPlateDrape = new THREE.Mesh(geo, mat);
+      geoPlateDrape.renderOrder = 1;
+      geoTerrainGroup.add(geoPlateDrape);
+      updatePlateDrapeUVs();
+    }
+
+    function updatePlateDrapeUVs() {
+      if (!geoPlateDrape || !plateGeo) return;
+      const { bbox, segX, segY } = geoTerrain;
+      const f = plateGeo.fit, W = plateGeo.canvas.width, H = plateGeo.canvas.height;
+      const c = fitApply(f, W / 2, H / 2); // plate centre in local NM
+      const s = chartState.scale || 1, rot = chartState.rotationDeg * DEG;
+      const offE = chartState.offsetX / UNITS_PER_NM, offN = -chartState.offsetZ / UNITS_PER_NM;
+      const uv = geoPlateDrape.geometry.attributes.uv.array;
+      let k = 0;
+      for (let j = 0; j <= segY; j++) {
+        const n = bbox.n1 - (j / segY) * (bbox.n1 - bbox.n0);
+        for (let i = 0; i <= segX; i++) {
+          const e = bbox.e0 + (i / segX) * (bbox.e1 - bbox.e0);
+          // undo manual nudge: P' = R(+rot)·(P - C - off)/s + C   (rotation is clockwise-positive on the map)
+          let de = (e - c.e - offE) / s, dn = (n - c.n - offN) / s;
+          const re = de * Math.cos(rot) + dn * Math.sin(rot);
+          const rn = -de * Math.sin(rot) + dn * Math.cos(rot);
+          const q = fitInverse(f, re + c.e, rn + c.n);
+          uv[k * 2] = q.x / W;
+          uv[k * 2 + 1] = 1 - q.y / H;
+          k++;
+        }
+      }
+      geoPlateDrape.geometry.attributes.uv.needsUpdate = true;
+      geoPlateDrape.visible = geoState.plate && chartState.visible;
+      geoPlateDrape.material.opacity = chartState.opacity;
+    }
+
+    // Called whenever a plate image (and, for PDFs, its text layer) is loaded
+    function setPlateForTerrain(canvas, items, name) {
+      let res = items && items.length ? georefPlate(canvas, items) : { ok: false, reason: 'image upload has no text layer (upload the PDF for auto-placement)' };
+      if (res.ok) {
+        plateGeo = { canvas: res.canvas, fit: res.fit, name, status: `Plate auto-placed from ${res.used.join(', ')} (rms ${res.rms.toFixed(2)} NM${res.confidence === 'low' ? ', low confidence' : ''})` };
+      } else {
+        plateGeo = { canvas, fit: defaultPlateFit(canvas), name, status: `Plate not auto-placed: ${res.reason}. Use the Chart Overlay sliders to align it.` };
+      }
+      const el = document.getElementById('geo-plate-status');
+      if (el) el.textContent = plateGeo.status;
+      if (geoTerrain) buildPlateDrape();
+      if (chartOverlayMesh) chartOverlayMesh.visible = chartState.visible && currentStage !== 'terrain';
+    }
+
+    function clearPlateForTerrain() {
+      plateGeo = null;
+      buildPlateDrape();
+      const el = document.getElementById('geo-plate-status');
+      if (el) el.textContent = 'No plate loaded. Upload the FAA PDF under Chart Overlay to drape it here.';
+    }
+
+    async function enterTerrainStage() {
+      buildTerrainStage();
+      const t = await loadGeoTerrain();
+      if (currentStage !== 'terrain') return;
+      if (plateGeo && !geoPlateDrape) buildPlateDrape();
+      buildTerrainStage(); // re-drop pillars to the real ground
+      return t;
+    }
+
+    // =========================================================================
     // 8. STYLIZED 3D AIRCRAFT
     // =========================================================================
     const aircraft = new THREE.Group();
@@ -1591,6 +2380,32 @@
             buildHoldingStage();
           });
         });
+      } else if (currentStage === 'terrain') {
+        const p = geoProc;
+        box.innerHTML = `
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Real Terrain • ${p.airport} ${p.procedure}</div>
+          <div class="space-y-2">
+            ${toggleRow('geo-imagery', 'Satellite Imagery', 'Off = shaded elevation tint', '#a3e635', geoState.imagery)}
+            ${toggleRow('geo-glidepath', 'Approach Path + GS', `Step-downs • ${p.gpaDeg.toFixed(2)}° GS • DA ${p.daFt}′`, '#10b981', geoState.glidepath)}
+            ${toggleRow('geo-fixes', 'Fixes & Navaids', 'Published lat/lon, altitude pillars', '#38bdf8', geoState.fixes)}
+            ${toggleRow('geo-missed', 'Missed Approach', `${p.missed.navaid} R-${p.missed.radialMag} → ${p.missed.holdFix.name}`, '#f43f5e', geoState.missed)}
+            ${toggleRow('geo-plate', 'Plate Draped on Terrain', 'Upload plate PDF under Chart Overlay', '#f59e0b', geoState.plate)}
+          </div>
+          <p id="geo-status" class="mt-2 text-[10px] text-sky-300 leading-snug">${geoStatusText || 'Loading terrain…'}</p>
+          <p id="geo-plate-status" class="mt-1 text-[10px] text-amber-300 leading-snug">${plateGeo ? plateGeo.status : 'No plate loaded. Upload the FAA PDF under Chart Overlay to drape it here.'}</p>
+          <p class="mt-1 text-[10px] text-slate-500 leading-snug">Not for navigation. Fixes from FAA data; check against the current plate. Runway width drawn 4×. Missed-approach turn and hold shape are illustrative.</p>
+          <p class="mt-1 text-[9px] text-slate-600 leading-snug">Imagery © Esri, Maxar, Earthstar Geographics. Elevation: Mapzen Terrarium tiles (AWS Open Data; SRTM/USGS NED).</p>`;
+        [['geo-ils', `ILS ${p.runway} (from ${p.fixes[0].name})`], ['geo-missed', 'Missed Approach']].forEach(([v, t]) => select.add(new Option(t, v)));
+        if (!['geo-ils', 'geo-missed'].includes(activeProfile)) activeProfile = 'geo-ils';
+        ['imagery', 'glidepath', 'fixes', 'missed', 'plate'].forEach(k => {
+          document.getElementById(`geo-${k}`).addEventListener('change', e => {
+            geoState[k] = e.target.checked;
+            if (k === 'imagery') applyGeoTerrainMaterial();
+            else if (k === 'plate') updatePlateDrapeUVs();
+            else buildTerrainStage();
+            if (k === 'imagery' && e.target.checked && geoTerrain && !geoTerrain.imageryOk) setGeoStatus('Satellite imagery could not be loaded (network or CORS); showing elevation tint.');
+          });
+        });
       } else {
         box.innerHTML = `
           <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Approach Profiles</div>
@@ -1683,6 +2498,15 @@
         if (preset === 'side') { pos = new THREE.Vector3(-6, 8, 42); target = new THREE.Vector3(-6, 3, 4); }
         else if (preset === 'top') { pos = new THREE.Vector3(-5, 58, 0.1); target = new THREE.Vector3(-5, 0, 4); }
         else { pos = new THREE.Vector3(18, 28, 36); target = new THREE.Vector3(-5, 2, 4); }
+      } else if (currentStage === 'terrain') {
+        const { pts, u } = geoResolvePoints();
+        const far = pts[geoProc.fixes[1].name];
+        const mid = localToScene(far.e * 0.45, far.n * 0.45, 2200);
+        const ux = u.e, uz = -u.n;          // outbound course in scene coords
+        const px = -uz, pz = ux;            // perpendicular (right of inbound course)
+        if (preset === 'side') { pos = new THREE.Vector3(mid.x + px * 170, mid.y + 22, mid.z + pz * 170); target = mid.clone(); }
+        else if (preset === 'top') { pos = new THREE.Vector3(mid.x + 20, 330, mid.z + 0.1); target = new THREE.Vector3(mid.x + 20, 0, mid.z); }
+        else { pos = new THREE.Vector3(mid.x - ux * 150 + px * 110, 85, mid.z - uz * 150 + pz * 110); target = new THREE.Vector3(mid.x, 6, mid.z); }
       } else {
         if (preset === 'side') { pos = new THREE.Vector3(22, 8.5, 62); target = new THREE.Vector3(22, 4.5, 0); }
         else if (preset === 'top') { pos = new THREE.Vector3(20, 78, 0.1); target = new THREE.Vector3(20, 0, 0); }
@@ -1704,13 +2528,25 @@
         departure: 'Stage 1 • Departure (TERPS)',
         enroute: 'Stage 2 • En Route (Airways)',
         holding: 'Stage 3 • Holding (Racetrack)',
-        approach: 'Stage 4 • Approach (RWY 27)'
+        approach: 'Stage 4 • Approach (RWY 27)',
+        terrain: `Stage 5 • Real Terrain (${geoProc.airport} ${geoProc.procedure})`
       };
+      const isTerrain = stage === 'terrain';
+      ground.visible = grid.visible = !isTerrain;
+      geoTerrainGroup.visible = isTerrain;
+      aircraft.scale.setScalar(isTerrain ? 3 : 1);
+      scene.fog.density = isTerrain ? 0.0011 : 0.0032;
+      controls.maxDistance = isTerrain ? 600 : 240;
+      camera.far = isTerrain ? 2500 : 800;
+      camera.updateProjectionMatrix();
+      if (chartOverlayMesh) chartOverlayMesh.visible = chartState.visible && !isTerrain;
+      updateDraftBadge();
       document.getElementById('header-subtitle').textContent = titles[stage];
       if (stage === 'departure') { buildDepartureStage(); updateStudyCard('std200'); }
       if (stage === 'enroute') { buildEnrouteStage(); updateStudyCard('mea'); }
       if (stage === 'holding') { buildHoldingStage(); updateStudyCard(state.hold.entry); }
       if (stage === 'approach') { buildApproachStage(); updateStudyCard('ils'); }
+      if (stage === 'terrain') { enterTerrainStage(); updateStudyCard('geo'); }
       renderStageControls();
       snapCamera('orbit');
       updateAircraftAndTelemetry();
@@ -1720,6 +2556,12 @@
       if (currentStage === 'departure') return activeProfile === 'odp' ? getDepOdpPath() : getDepStdPath();
       if (currentStage === 'enroute') return new THREE.CatmullRomCurve3(getEnroutePath()).getPoints(48);
       if (currentStage === 'holding') return new THREE.CatmullRomCurve3(getHoldingEntryPoints()).getPoints(56);
+      if (currentStage === 'terrain') {
+        const src = activeProfile === 'geo-missed' ? geoMissedPts : geoApproachPts;
+        if (src.length < 2) return [new THREE.Vector3(), new THREE.Vector3(1, 0, 0)];
+        const pts = src.map(q => localToScene(q.e, q.n, q.alt));
+        return activeProfile === 'geo-missed' ? new THREE.CatmullRomCurve3(pts).getPoints(80) : pts;
+      }
       if (activeProfile === 'custom' && customProcedure) return getCustomApproachPoints();
       if (activeProfile === 'lpv') return getLPVPath();
       if (activeProfile === 'lnav') return getLNAVPath();
@@ -1749,6 +2591,14 @@
         altFt = 6000;
         distText = `${Math.hypot(pos.x, pos.z).toFixed(1)} NM`;
         phase = progress < 0.3 ? `${state.hold.entry.toUpperCase()} ENTRY` : 'IN HOLD';
+      } else if (currentStage === 'terrain') {
+        altFt = Math.round(pos.y / (BASE_VERT_SCALE * verticalExag));
+        distText = `${(Math.hypot(pos.x, pos.z) / UNITS_PER_NM).toFixed(1)} NM THR`;
+        if (activeProfile === 'geo-missed') phase = 'MISSED';
+        else {
+          const label = geoApproachMeta[Math.min(idx + 1, geoApproachMeta.length - 1)] || '';
+          phase = label === 'DA' ? 'DA' : label === 'ILS GS' ? 'ILS GS' : `→ ${label.split(' → ').pop()}`;
+        }
       } else {
         altFt = Math.round(pos.y / (BASE_VERT_SCALE * verticalExag));
         distText = `${Math.max(0, pos.x / UNITS_PER_NM).toFixed(1)} NM`;
@@ -1804,6 +2654,7 @@
       if (currentStage === 'enroute') buildEnrouteStage();
       if (currentStage === 'holding') buildHoldingStage();
       if (currentStage === 'approach') buildApproachStage();
+      if (currentStage === 'terrain') { updateGeoTerrainHeights(); buildTerrainStage(); }
       updateAircraftAndTelemetry();
     });
     document.getElementById('toggle-labels').addEventListener('change', e => {
@@ -1913,6 +2764,46 @@
       document.getElementById('plate-viewer-drawer').classList.remove('hidden');
     });
 
+    async function loadPlatePdf(bytes, name) {
+      const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+      const page = await pdf.getPage(1);
+      const viewport = page.getViewport({ scale: 2.0 });
+      const offscreen = document.createElement('canvas');
+      offscreen.width = viewport.width;
+      offscreen.height = viewport.height;
+      const ctx = offscreen.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      const dataUrl = offscreen.toDataURL('image/png');
+      const texture = new THREE.CanvasTexture(offscreen);
+      applyTextureToGroundPlane(texture, name, dataUrl);
+      setPlateForTerrain(offscreen, await extractPlateText(page, viewport), name);
+    }
+
+    // Fetch the selected FAA plate PDF (direct, then public CORS proxies) and drape it on the terrain
+    document.getElementById('apt-drape-plate-btn').addEventListener('click', async () => {
+      const item = fetchedCharts[Number(document.getElementById('apt-chart-select').value)];
+      if (!item || !item.pdf_path) return;
+      const statusEl = document.getElementById('apt-lookup-status');
+      statusEl.textContent = 'Downloading plate PDF…';
+      statusEl.className = 'text-[10px] text-sky-300 leading-snug';
+      const url = item.pdf_path;
+      const candidates = [url, `https://corsproxy.io/?${encodeURIComponent(url)}`, `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`];
+      for (const c of candidates) {
+        try {
+          const res = await fetch(c);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const bytes = new Uint8Array(await res.arrayBuffer());
+          await loadPlatePdf(bytes, `${item.faa_ident || ''} ${item.chart_name || 'FAA Plate'}`.trim());
+          statusEl.textContent = plateGeo ? plateGeo.status : 'Plate loaded.';
+          statusEl.className = 'text-[10px] text-emerald-300 leading-snug';
+          if (currentStage !== 'terrain') switchStage('terrain');
+          return;
+        } catch (e) { /* try next */ }
+      }
+      statusEl.textContent = 'Could not download the PDF (CORS). Use “PDF ↗”, save it, then upload it below.';
+      statusEl.className = 'text-[10px] text-rose-300 leading-snug';
+    });
+
     document.getElementById('chart-file-input').addEventListener('change', e => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -1922,17 +2813,7 @@
         const reader = new FileReader();
         reader.onload = async ev => {
           try {
-            const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(ev.target.result) }).promise;
-            const page = await pdf.getPage(1);
-            const viewport = page.getViewport({ scale: 2.0 });
-            const offscreen = document.createElement('canvas');
-            offscreen.width = viewport.width;
-            offscreen.height = viewport.height;
-            const ctx = offscreen.getContext('2d');
-            await page.render({ canvasContext: ctx, viewport }).promise;
-            const dataUrl = offscreen.toDataURL('image/png');
-            const texture = new THREE.CanvasTexture(offscreen);
-            applyTextureToGroundPlane(texture, file.name, dataUrl);
+            await loadPlatePdf(new Uint8Array(ev.target.result), file.name);
           } catch (err) {
             console.error('PDF render error:', err);
           }
@@ -1947,6 +2828,10 @@
         const loader = new THREE.TextureLoader();
         loader.load(dataUrl, texture => {
           applyTextureToGroundPlane(texture, file.name, dataUrl);
+          const c = document.createElement('canvas');
+          c.width = texture.image.width; c.height = texture.image.height;
+          c.getContext('2d').drawImage(texture.image, 0, 0);
+          setPlateForTerrain(c, null, file.name);
         });
       };
       reader.readAsDataURL(file);
@@ -1981,7 +2866,10 @@
 
     function updateDraftBadge() {
       const badge = document.getElementById('draft-warning-badge');
-      if (customProcedure && showDraftBadge) {
+      if (currentStage === 'terrain') {
+        badge.classList.remove('hidden');
+        document.getElementById('draft-warning-text').textContent = `NOT FOR NAVIGATION — ${geoProc.airport} ${geoProc.procedure}: verify against the current FAA plate`;
+      } else if (customProcedure && showDraftBadge) {
         badge.classList.remove('hidden');
         document.getElementById('draft-warning-text').textContent = `UNVERIFIED DRAFT — ${customProcedure.airport} ${customProcedure.procedure} (${customProcedure.courseDeg}°)`;
       } else {
