@@ -172,6 +172,65 @@
       <div id="cifp-notes" class="hidden text-[10px] text-amber-200/90 leading-snug space-y-0.5"></div>
     </div>
 
+    <!-- FAA Departure Loader (Departure stage) -->
+    <div id="dep-panel" class="hidden p-2.5 rounded-xl bg-slate-900/70 border border-emerald-500/30 space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">FAA Departure Charts</span>
+        <span id="dep-cycle" class="text-[9px] font-mono-tech text-slate-400">d-TPP</span>
+      </div>
+      <div class="flex gap-1.5">
+        <input id="dep-apt-input" list="cifp-apt-list" type="text" placeholder="DTW, KDEN..." value="DTW" autocomplete="off" class="flex-1 min-w-0 bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono-tech uppercase text-white outline-none focus:border-emerald-400" />
+        <button id="dep-apt-btn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-semibold transition-colors">Find</button>
+      </div>
+      <div id="dep-pick" class="hidden space-y-2">
+        <select id="dep-proc-select" aria-label="Departure chart" class="w-full bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-slate-100 outline-none focus:border-emerald-400"></select>
+        <div id="dep-path-row" class="grid grid-cols-2 gap-1.5">
+          <div>
+            <label for="dep-rwy-select" class="text-[10px] text-slate-400 block mb-0.5">Runway</label>
+            <select id="dep-rwy-select" class="w-full bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-slate-100 outline-none focus:border-emerald-400"></select>
+          </div>
+          <div>
+            <label for="dep-trans-select" class="text-[10px] text-slate-400 block mb-0.5">Transition</label>
+            <select id="dep-trans-select" class="w-full bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-slate-100 outline-none focus:border-emerald-400"></select>
+          </div>
+        </div>
+        <div class="flex gap-1.5">
+          <button id="dep-load-btn" type="button" class="flex-1 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-semibold transition-colors">Load Plate in 3D</button>
+          <button id="dep-view-btn" type="button" class="px-2 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-semibold transition-colors">2D</button>
+          <a id="dep-pdf-link" href="#" target="_blank" rel="noopener noreferrer" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-medium transition-colors">PDF ↗</a>
+          <button id="dep-clear-btn" type="button" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-medium transition-colors">Clear</button>
+        </div>
+      </div>
+      <p id="dep-status" class="text-[10px] text-slate-400 leading-snug">Find an airport to list its departure charts.</p>
+      <div id="dep-notes" class="hidden text-[10px] text-amber-200/90 leading-snug space-y-0.5"></div>
+    </div>
+
+    <!-- FAA Enroute Chart Loader (En Route stage) -->
+    <div id="enr-panel" class="hidden p-2.5 rounded-xl bg-slate-900/70 border border-sky-500/30 space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-[10px] font-semibold uppercase tracking-wider text-sky-300">FAA Enroute Chart</span>
+        <span id="enr-cycle" class="text-[9px] font-mono-tech text-slate-400"></span>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5">
+        <select id="enr-chart-select" aria-label="Chart type" class="bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-slate-100 outline-none focus:border-sky-400">
+          <option value="low">Low (V, T)</option>
+          <option value="high">High (J, Q)</option>
+        </select>
+        <select id="enr-radius-select" aria-label="Area size" class="bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-slate-100 outline-none focus:border-sky-400">
+          <option value="25">50 NM across</option>
+          <option value="40">80 NM across</option>
+          <option value="75" selected>150 NM across</option>
+          <option value="125">250 NM across</option>
+        </select>
+      </div>
+      <div class="flex gap-1.5">
+        <input id="enr-center-input" type="text" placeholder="Airport, VOR or fix" value="DTW" autocomplete="off" class="flex-1 min-w-0 bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono-tech uppercase text-white outline-none focus:border-sky-400" />
+        <button id="enr-load-btn" type="button" class="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-semibold transition-colors">Load</button>
+        <button id="enr-clear-btn" type="button" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-medium transition-colors">Clear</button>
+      </div>
+      <p id="enr-status" class="text-[10px] text-slate-400 leading-snug">Centers the FAA chart on an airport, VOR or fix, with the real airways above it.</p>
+    </div>
+
     <div class="my-3 border-t border-slate-700/60"></div>
 
     <!-- Dynamic Stage Controls Container -->
@@ -575,7 +634,21 @@
         title: 'Non-Standard Climb Gradient (Obstacle)',
         text: 'When an obstacle tower penetrates the 40:1 surface, an <strong>ODP or SID</strong> publishes a steeper required climb (e.g., <strong>300 ft/NM</strong> to a crossing altitude) or specific routing to remain clear.'
       },
+      sid: {
+        badge: 'SID • FAA CIFP',
+        badgeClass: 'bg-emerald-500/20 text-emerald-300',
+        borderClass: 'border-l-emerald-400',
+        title: 'Published departure, coded legs',
+        text: 'Fixes and crossing altitudes come from the FAA coded procedure. The climb is drawn at the <strong>standard 200 ft/NM</strong> unless a crossing altitude needs more. <strong>Required climb gradients, top altitude and takeoff minimums are only on the chart</strong>, so brief them from the plate.'
+      },
       // En Route
+      enrReal: {
+        badge: 'Enroute • FAA chart',
+        badgeClass: 'bg-emerald-500/20 text-emerald-300',
+        borderClass: 'border-l-emerald-400',
+        title: 'Real airways at their MEA',
+        text: 'Each airway floats at its coded <strong>MEA</strong> above real terrain. Where the MEA steps up, start the climb <strong>at the fix</strong> unless the chart shows an <strong>MCA</strong> flag, in which case be at that altitude when you cross. MOCA, MCA and MRA are not in the coded data: read them from the chart.'
+      },
       mea: {
         badge: 'Airway • MEA',
         badgeClass: 'bg-emerald-500/20 text-emerald-300',
@@ -734,7 +807,8 @@
       if (typeof updatePlateDrapeUVs === 'function') updatePlateDrapeUVs();
       const quadOn = typeof updateCifpPlateQuad === 'function' && updateCifpPlateQuad();
       if (!chartOverlayMesh) return;
-      chartOverlayMesh.visible = chartState.visible && currentStage !== 'terrain' && !quadOn;
+      chartOverlayMesh.visible = chartState.visible && currentStage !== 'terrain' && !quadOn &&
+        !(currentStage === 'enroute' && enrReal) && plateFitsStage();
       chartOverlayMesh.material.opacity = chartState.opacity;
       chartOverlayMesh.scale.set(chartState.scale, chartState.scale, 1);
       // Plane is rotated -PI/2 on X, so Z rotation spins it horizontally on the ground
@@ -1000,6 +1074,12 @@
     function buildDepartureStage() {
       const root = stageRoots.departure;
       clearGroup(root);
+      cifpSceneSettings();
+      aircraft.scale.setScalar(isProcStage() ? cifpLabelScale(cifpState.built) : 1);
+      if (isProcStage()) {
+        root.add(buildCifpGroup());
+        return;
+      }
 
       // Runway extending from x=-10 to x=0 (DER at x=0)
       root.add(buildRunwayMesh(10, 1.6, '09'));
@@ -1114,6 +1194,9 @@
     function buildEnrouteStage() {
       const root = stageRoots.enroute;
       clearGroup(root);
+      enrSceneSettings();
+      aircraft.scale.setScalar(1);
+      if (enrReal) return buildEnrRealStage(root);
 
       // VOR Stations 60 NM apart (-30 to +30)
       root.add(buildVORStation(-30, 0, 'VOR ALPHA (V-12)'));
@@ -1476,11 +1559,19 @@
     const CIFP_COLORS = {
       transition: { line: 0xc4b5fd, ribbon: 0x8b5cf6, css: '#c4b5fd', bg: 'rgba(24,14,48,0.92)', border: '#8b5cf6' },
       final: { line: 0x34d399, ribbon: 0x10b981, css: '#6ee7b7', bg: 'rgba(6,28,22,0.92)', border: '#10b981' },
-      missed: { line: 0xfb7185, ribbon: 0xf43f5e, css: '#fda4af', bg: 'rgba(42,10,18,0.92)', border: '#f43f5e' }
+      missed: { line: 0xfb7185, ribbon: 0xf43f5e, css: '#fda4af', bg: 'rgba(42,10,18,0.92)', border: '#f43f5e' },
+      // Departure (SID) segments
+      runway: { line: 0x34d399, ribbon: 0x10b981, css: '#6ee7b7', bg: 'rgba(6,28,22,0.92)', border: '#10b981' },
+      common: { line: 0x38bdf8, ribbon: 0x0ea5e9, css: '#7dd3fc', bg: 'rgba(8,24,40,0.92)', border: '#0ea5e9' },
+      enroute: { line: 0xc4b5fd, ribbon: 0x8b5cf6, css: '#c4b5fd', bg: 'rgba(24,14,48,0.92)', border: '#8b5cf6' },
+      vectors: { line: 0x94a3b8, ribbon: 0x64748b, css: '#cbd5e1', bg: 'rgba(15,23,42,0.92)', border: '#64748b' }
     };
     let cifpIndex = null;       // { cycle, airports: [[id, name, count], ...] }
     let cifpAirport = null;     // airport JSON currently loaded in the picker
-    let cifpState = null;       // { apt, apId, trans, built } once "Build 3D" is pressed
+    let cifpState = null;       // procedure shown now: { kind, apt, apId, trans, built }
+    let iapProc = null;         // last approach built (kind 'iap'), shown on the Approach stage
+    let depProc = null;         // last departure built (kind 'sid'), shown on the Departure stage
+    const isProcStage = () => !!cifpState && (currentStage === 'approach' || currentStage === 'departure');
     const cifpCache = {};
 
     const cv = {
@@ -1566,142 +1657,10 @@
       ap.final.forEach(l => legs.push({ ...l, seg: 'final' }));
       ap.missed.forEach(l => legs.push({ ...l, seg: 'missed' }));
 
-      const pts = [];      // { e, n, seg, leg }
-      const markers = [];  // { name, idx, leg, role }
-      let pos = null;
-      let legIdx = -1;
-      const push = (p, seg) => {
-        if (pos && cv.dist(pos, p) < 1e-3) return;
-        pts.push({ e: p.e, n: p.n, seg, leg: legIdx });
-        pos = p;
-      };
-      const trackNow = () => pts.length >= 2 ? cv.brg(pts[pts.length - 2], pts[pts.length - 1]) : null;
-      const mark = (l, p) => {
-        const role = l.desc ? CIFP_ROLE[l.desc[3]] : null;
-        const last = markers[markers.length - 1];
-        if (last && last.name === l.fix && last.idx === pts.length - 1) { last.leg = l; last.role = last.role || role; return; }
-        markers.push({ name: l.fix, idx: pts.length - 1, leg: l, role });
-      };
-
       // Altitude at the missed approach point, used to size climb legs.
       const mapLeg = ap.final[ap.final.length - 1];
       const thrAlt = rw && rw.thrElevFt != null ? rw.thrElevFt + (rw.tchFt || 50) : (apt.elevFt || 0) + 50;
-      let missedAlt = (mapLeg && cifpLegAlt(mapLeg)) || thrAlt;
-
-      legs.forEach((l, i) => {
-        legIdx = i;
-        const seg = l.seg;
-        const fp = fixPos(l.fix);
-        const crs = l.crsTrue ?? (l.crs != null ? toTrue(l.crs) : null);
-        const u = crs != null ? cv.dir(crs) : (trackNow() != null ? cv.dir(trackNow()) : null);
-        const climbTo = target => {
-          const d = Math.max(0.5, ((target ?? missedAlt + 1000) - missedAlt) / CIFP_CLIMB_FT_PER_NM);
-          missedAlt = Math.max(missedAlt, target ?? missedAlt);
-          return d;
-        };
-        switch (l.pt) {
-          case 'IF':
-            if (fp) { push(fp, seg); mark(l, fp); }
-            break;
-          case 'TF': case 'DF': case 'CF':
-            if (fp) {
-              if (!pos && u && l.distNm) push(cv.add(fp, u, -l.distNm), seg);
-              push(fp, seg); mark(l, fp);
-            }
-            break;
-          case 'RF': {
-            const c = fixPos(l.center);
-            if (fp && pos && c) cifpArc(c, pos, fp, l.turn).forEach(p => push(p, seg));
-            else if (fp) push(fp, seg);
-            if (fp) mark(l, fp);
-            break;
-          }
-          case 'AF': {
-            const c = fixPos(l.nav);
-            if (fp && pos && c) cifpArc(c, pos, fp, l.turn).forEach(p => push(p, seg));
-            else if (fp) push(fp, seg);
-            if (fp) mark(l, fp);
-            break;
-          }
-          case 'FA': case 'CA': case 'VA': {
-            if (l.pt === 'FA' && fp) { push(fp, seg); mark(l, fp); }
-            if (!pos || !u) break;
-            const d = climbTo(cifpLegAlt(l));
-            push(cv.add(pos, u, d), seg);
-            notes.add(`Climb-to-altitude legs drawn at ${CIFP_CLIMB_FT_PER_NM} ft/NM.`);
-            break;
-          }
-          case 'FC': {
-            if (fp) { push(fp, seg); mark(l, fp); }
-            if (pos && u) push(cv.add(pos, u, l.distNm || 1), seg);
-            break;
-          }
-          case 'FD': case 'CD': case 'VD': {
-            if (l.pt === 'FD' && fp) { push(fp, seg); mark(l, fp); }
-            if (!pos || !u) break;
-            const c = fixPos(l.nav);
-            const t = c && l.distNm ? cifpRayCircle(pos, u, c, l.distNm) : null;
-            push(cv.add(pos, u, t ?? (l.distNm || 2)), seg);
-            break;
-          }
-          case 'CR': case 'VR': {
-            if (!pos || !u) break;
-            const c = fixPos(l.nav);
-            const t = c && l.theta != null ? cifpRayLine(pos, u, c, cv.dir(toTrue(l.theta))) : null;
-            push(cv.add(pos, u, t ?? 3), seg);
-            if (t == null) notes.add('A course-to-radial leg is drawn as 3 NM.');
-            break;
-          }
-          case 'CI': case 'VI': {
-            if (!pos || !u) break;
-            const next = legs[i + 1];
-            const nf = next && fixPos(next.fix);
-            const nc = next && (next.crsTrue ?? (next.crs != null ? toTrue(next.crs) : null));
-            const t = nf && nc != null ? cifpRayLine(pos, u, nf, cv.dir(nc)) : null;
-            push(cv.add(pos, u, Math.min(t ?? 2, 15)), seg);
-            if (t == null) notes.add('A course-to-intercept leg is drawn as 2 NM.');
-            break;
-          }
-          case 'FM': case 'VM': case 'CM': {
-            if (l.pt === 'FM' && fp) { push(fp, seg); mark(l, fp); }
-            if (pos && u) push(cv.add(pos, u, 3), seg);
-            notes.add('Radar-vector (manual termination) legs are drawn as 3 NM.');
-            break;
-          }
-          case 'HM': case 'HF': case 'HA': {
-            if (!fp || crs == null) break;
-            push(fp, seg); mark(l, fp);
-            const len = l.distNm || ((l.timeMin || 1) * CIFP_HOLD_KT / 60);
-            const r = CIFP_TURN_RADIUS_NM;
-            const side = cv.dir(crs + (l.turn === 'L' ? -90 : 90));
-            const back = cv.dir(crs + 180);
-            const p1 = cv.add(fp, side, 2 * r);
-            const p2 = cv.add(p1, back, len);
-            const p3 = cv.add(fp, back, len);
-            cifpArc(cv.add(fp, side, r), fp, p1, l.turn || 'R', 16).forEach(p => push(p, seg));
-            push(p2, seg);
-            cifpArc(cv.add(p3, side, r), p2, p3, l.turn || 'R', 16).forEach(p => push(p, seg));
-            push(fp, seg);
-            if (l.timeMin) notes.add(`Holds drawn with ${l.timeMin}-minute legs at ${CIFP_HOLD_KT} kt.`);
-            break;
-          }
-          case 'PI': {
-            if (!fp || crs == null) break;
-            push(fp, seg); mark(l, fp);
-            const turnSign = l.turn === 'L' ? -1 : 1;
-            const out = cv.add(fp, cv.dir(crs), 4);
-            const leg45 = cv.add(out, cv.dir(crs + 45 * turnSign), 1.5);
-            const back = cv.add(leg45, cv.dir(crs + 45 * turnSign + 90 * -turnSign), 2 * CIFP_TURN_RADIUS_NM);
-            push(out, seg); push(leg45, seg);
-            cifpArc(cv.add(leg45, cv.dir(crs + 45 * turnSign - 90 * turnSign), CIFP_TURN_RADIUS_NM), leg45, back, l.turn === 'L' ? 'R' : 'L', 12).forEach(p => push(p, seg));
-            push(cv.add(fp, cv.dir(crs), 2.5), seg);
-            notes.add('Procedure turn shape is a sketch (45°/180°), not a protected area.');
-            break;
-          }
-          default:
-            if (fp) { push(fp, seg); mark(l, fp); }
-        }
-      });
+      const { pts, markers } = cifpTraceLegs(legs, { fixPos, toTrue, notes, startAlt: (mapLeg && cifpLegAlt(mapLeg)) || thrAlt });
 
       // ---- Vertical profile ----
       const s = [0];
@@ -1770,6 +1729,260 @@
       };
     }
 
+    // Walk ARINC 424 legs into a flat polyline. With opts.start (departures) the path begins there,
+    // climbs continuously, and gaps in the coded route are tagged 'vectors'.
+    function cifpTraceLegs(legs, { fixPos, toTrue, notes, startAlt, start = null }) {
+      const sid = !!start;
+      const pts = [];      // { e, n, seg, leg }
+      const markers = [];  // { name, idx, leg, role }
+      let pos = null;
+      let legIdx = -1;
+      let climbAlt = startAlt;
+      let afterVectors = false; // previous leg ended on radar vectors
+      const push = (p, seg) => {
+        if (pos && cv.dist(pos, p) < 1e-3) return;
+        if (sid && pos) climbAlt += cv.dist(pos, p) * CIFP_CLIMB_FT_PER_NM;
+        if (sid && pos && afterVectors) seg = 'vectors';
+        afterVectors = false;
+        pts.push({ e: p.e, n: p.n, seg, leg: legIdx });
+        pos = p;
+      };
+      const trackNow = () => pts.length >= 2 ? cv.brg(pts[pts.length - 2], pts[pts.length - 1]) : null;
+      const mark = (l, p) => {
+        const role = l.desc ? CIFP_ROLE[l.desc[3]] : null;
+        const last = markers[markers.length - 1];
+        if (last && last.name === l.fix && last.idx === pts.length - 1) { last.leg = l; last.role = last.role || role; return; }
+        markers.push({ name: l.fix, idx: pts.length - 1, leg: l, role });
+      };
+
+      if (start) push(start.p, legs.length ? legs[0].seg : 'runway');
+
+      legs.forEach((l, i) => {
+        legIdx = i;
+        const seg = l.seg;
+        const fp = fixPos(l.fix);
+        const crs = l.crsTrue ?? (l.crs != null ? toTrue(l.crs) : null);
+        const track = trackNow() ?? (start ? start.brg : null);
+        const u = crs != null ? cv.dir(crs) : (track != null ? cv.dir(track) : null);
+        const climbTo = target => {
+          const d = Math.max(0.5, ((target ?? climbAlt + 1000) - climbAlt) / CIFP_CLIMB_FT_PER_NM);
+          if (!sid) climbAlt = Math.max(climbAlt, target ?? climbAlt); // departures climb in push()
+          return d;
+        };
+        switch (l.pt) {
+          case 'IF':
+            // A departure segment that starts away from where the last one ended is flown on vectors
+            if (fp) { afterVectors = sid && pos && cv.dist(pos, fp) > 0.05; push(fp, seg); mark(l, fp); }
+            break;
+          case 'TF': case 'DF': case 'CF':
+            if (fp) {
+              if (!pos && u && l.distNm) push(cv.add(fp, u, -l.distNm), seg);
+              push(fp, seg); mark(l, fp);
+            }
+            break;
+          case 'RF': {
+            const c = fixPos(l.center);
+            if (fp && pos && c) cifpArc(c, pos, fp, l.turn).forEach(p => push(p, seg));
+            else if (fp) push(fp, seg);
+            if (fp) mark(l, fp);
+            break;
+          }
+          case 'AF': {
+            const c = fixPos(l.nav);
+            if (fp && pos && c) cifpArc(c, pos, fp, l.turn).forEach(p => push(p, seg));
+            else if (fp) push(fp, seg);
+            if (fp) mark(l, fp);
+            break;
+          }
+          case 'FA': case 'CA': case 'VA': {
+            if (l.pt === 'FA' && fp) { push(fp, seg); mark(l, fp); }
+            if (!pos || !u) break;
+            const d = climbTo(cifpLegAlt(l));
+            push(cv.add(pos, u, d), seg);
+            notes.add(`Climb-to-altitude legs drawn at ${CIFP_CLIMB_FT_PER_NM} ft/NM.`);
+            break;
+          }
+          case 'FC': {
+            if (fp) { push(fp, seg); mark(l, fp); }
+            if (pos && u) push(cv.add(pos, u, l.distNm || 1), seg);
+            break;
+          }
+          case 'FD': case 'CD': case 'VD': {
+            if (l.pt === 'FD' && fp) { push(fp, seg); mark(l, fp); }
+            if (!pos || !u) break;
+            const c = fixPos(l.nav);
+            const t = c && l.distNm ? cifpRayCircle(pos, u, c, l.distNm) : null;
+            push(cv.add(pos, u, t ?? (l.distNm || 2)), seg);
+            break;
+          }
+          case 'CR': case 'VR': {
+            if (!pos || !u) break;
+            const c = fixPos(l.nav);
+            const t = c && l.theta != null ? cifpRayLine(pos, u, c, cv.dir(toTrue(l.theta))) : null;
+            push(cv.add(pos, u, t ?? 3), seg);
+            if (t == null) notes.add('A course-to-radial leg is drawn as 3 NM.');
+            break;
+          }
+          case 'CI': case 'VI': {
+            if (!pos || !u) break;
+            const next = legs[i + 1];
+            const nf = next && fixPos(next.fix);
+            const nc = next && (next.crsTrue ?? (next.crs != null ? toTrue(next.crs) : null));
+            const t = nf && nc != null ? cifpRayLine(pos, u, nf, cv.dir(nc)) : null;
+            push(cv.add(pos, u, Math.min(t ?? 2, 15)), seg);
+            if (t == null) notes.add('A course-to-intercept leg is drawn as 2 NM.');
+            break;
+          }
+          case 'FM': case 'VM': case 'CM': {
+            if (l.pt === 'FM' && fp) { push(fp, seg); mark(l, fp); }
+            if (pos && u) push(cv.add(pos, u, 3), seg);
+            afterVectors = true;
+            notes.add('Radar-vector (manual termination) legs are drawn as 3 NM.');
+            break;
+          }
+          case 'HM': case 'HF': case 'HA': {
+            if (!fp || crs == null) break;
+            push(fp, seg); mark(l, fp);
+            const len = l.distNm || ((l.timeMin || 1) * CIFP_HOLD_KT / 60);
+            const r = CIFP_TURN_RADIUS_NM;
+            const side = cv.dir(crs + (l.turn === 'L' ? -90 : 90));
+            const back = cv.dir(crs + 180);
+            const p1 = cv.add(fp, side, 2 * r);
+            const p2 = cv.add(p1, back, len);
+            const p3 = cv.add(fp, back, len);
+            cifpArc(cv.add(fp, side, r), fp, p1, l.turn || 'R', 16).forEach(p => push(p, seg));
+            push(p2, seg);
+            cifpArc(cv.add(p3, side, r), p2, p3, l.turn || 'R', 16).forEach(p => push(p, seg));
+            push(fp, seg);
+            if (l.timeMin) notes.add(`Holds drawn with ${l.timeMin}-minute legs at ${CIFP_HOLD_KT} kt.`);
+            break;
+          }
+          case 'PI': {
+            if (!fp || crs == null) break;
+            push(fp, seg); mark(l, fp);
+            const turnSign = l.turn === 'L' ? -1 : 1;
+            const out = cv.add(fp, cv.dir(crs), 4);
+            const leg45 = cv.add(out, cv.dir(crs + 45 * turnSign), 1.5);
+            const back = cv.add(leg45, cv.dir(crs + 45 * turnSign + 90 * -turnSign), 2 * CIFP_TURN_RADIUS_NM);
+            push(out, seg); push(leg45, seg);
+            cifpArc(cv.add(leg45, cv.dir(crs + 45 * turnSign - 90 * turnSign), CIFP_TURN_RADIUS_NM), leg45, back, l.turn === 'L' ? 'R' : 'L', 12).forEach(p => push(p, seg));
+            push(cv.add(fp, cv.dir(crs), 2.5), seg);
+            notes.add('Procedure turn shape is a sketch (45°/180°), not a protected area.');
+            break;
+          }
+          default:
+            if (fp) { push(fp, seg); mark(l, fp); }
+        }
+      });
+
+      return { pts, markers };
+    }
+
+    // ---------- Departures (SIDs) ----------
+    const SID_TOP_FT = 18000; // ASSUMPTION: drawing levels off here; the real top altitude is on the chart
+
+    // Runways a SID serves. "RW04B" covers 04L/C/R; no runway transition means every runway.
+    function sidRunways(apt, sid) {
+      const all = Object.keys(apt.runways).filter(id => apt.runways[id].lat != null && apt.runways[id].magBrg != null).sort();
+      const keys = Object.keys(sid.runway).filter(k => k !== 'ALL');
+      if (!keys.length) return all;
+      return all.filter(id => sidLegsFor(sid.runway, id, false));
+    }
+
+    function sidLegsFor(group, rwId, allowAll = true) {
+      return group[rwId] || group[rwId.replace(/[LRC]$/, '') + 'B'] || (allowAll ? group.ALL : null) || null;
+    }
+
+    // Turn a SID (runway transition + common route + enroute transition) into the same shape cifpBuildPath returns.
+    function sidBuildPath(apt, sidId, rwId, transName, chartName) {
+      const sid = apt.sids[sidId];
+      const rw = apt.runways[rwId];
+      const magVar = apt.magVar ?? 0;
+      const toTrue = m => (m + magVar + 360) % 360;
+      const headingTrue = toTrue(rw.magBrg);
+      // The path starts at the departure end of the runway (DER), which is also the scene origin
+      const lenNm = (rw.lengthFt || 0) / FEET_PER_NM, h = THREE.MathUtils.degToRad(headingTrue);
+      const ref = {
+        lat: rw.lat + lenNm * Math.cos(h) / 60,
+        lon: rw.lon + lenNm * Math.sin(h) / (60 * Math.cos(THREE.MathUtils.degToRad(rw.lat)))
+      };
+      const m = rwId.match(/^RW(\d{2})([LRC]?)/);
+      const recip = m && `RW${String((Number(m[1]) + 17) % 36 + 1).padStart(2, '0')}${{ L: 'R', R: 'L', C: 'C' }[m[2]] || ''}`;
+      const derElev = apt.runways[recip]?.thrElevFt ?? rw.thrElevFt ?? apt.elevFt ?? 0;
+      const startAlt = derElev + 35;
+
+      const notes = new Set();
+      notes.add(`Climb drawn at ${CIFP_CLIMB_FT_PER_NM} ft/NM from 35′ over the DER, the standard minimum. Read required gradients, top altitude and takeoff minimums from the chart.`);
+      const fixPos = key => {
+        const f = key && apt.fixes[key];
+        return f ? cifpLocal(f[0], f[1], ref) : null;
+      };
+      const legs = [];
+      const add = (list, seg) => (list || []).forEach(l => legs.push({ ...l, seg }));
+      add(sidLegsFor(sid.runway, rwId), 'runway');
+      add(sidLegsFor(sid.common, rwId) || Object.values(sid.common)[0], 'common');
+      add(transName ? sid.enroute[transName] : null, 'enroute');
+
+      // Vector departures code nothing off the runway: show runway heading first
+      if (legs.every(l => l.seg === 'enroute' || l.pt === 'IF')) legs.unshift({ pt: 'VM', crsTrue: headingTrue, seg: 'runway' });
+
+      const { pts, markers } = cifpTraceLegs(legs, { fixPos, toTrue, notes, startAlt, start: { p: { e: 0, n: 0 }, brg: headingTrue } });
+      if (pts.length < 2) {
+        const p = cv.add({ e: 0, n: 0 }, cv.dir(headingTrue), 3);
+        pts.push({ ...p, seg: 'vectors', leg: 0 });
+        notes.add('No route is coded for this choice, so only the runway heading is drawn.');
+      }
+      if (pts.some(p => p.seg === 'vectors')) notes.add('Grey dashed parts are flown on radar vectors; the straight line is only a connector.');
+
+      // Climb at 200 ft/NM, steeper where a crossing altitude needs it, held down by at-or-below altitudes
+      const s = [0];
+      for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + cv.dist(pts[i - 1], pts[i]));
+      const lower = l => l.altDesc === '-' ? null : (l.altDesc === 'B' ? l.alt2 : l.alt1) ?? null;
+      const upper = l => ['-', '@', 'B'].includes(l.altDesc) ? l.alt1 ?? null : null;
+      let anchor = { i: 0, alt: startAlt };
+      const fill = (to, grad, cap) => {
+        for (let i = anchor.i; i <= to; i++) {
+          pts[i].alt = Math.min(anchor.alt + (s[i] - s[anchor.i]) * grad, Math.max(anchor.alt, Math.min(cap, SID_TOP_FT)));
+        }
+      };
+      markers.forEach(mk => {
+        if (mk.idx <= anchor.i) return;
+        const lo = lower(mk.leg), hi = upper(mk.leg);
+        if (lo == null && hi == null) return;
+        const d = s[mk.idx] - s[anchor.i];
+        const std = anchor.alt + d * CIFP_CLIMB_FT_PER_NM;
+        if (lo != null && std < lo && lo <= 60000) {
+          const g = (lo - anchor.alt) / d;
+          fill(mk.idx, g, Infinity);
+          pts[mk.idx].alt = lo;
+          notes.add(`Crossing ${mk.name} at ${lo.toLocaleString()}′ takes about ${Math.ceil(g / 5) * 5} ft/NM from ${anchor.i ? 'the previous restriction' : 'the DER'} on this drawing.`);
+          anchor = { i: mk.idx, alt: lo };
+        } else if (hi != null && std > hi) {
+          fill(mk.idx, CIFP_CLIMB_FT_PER_NM, hi);
+          anchor = { i: mk.idx, alt: pts[mk.idx].alt };
+        }
+      });
+      fill(pts.length - 1, CIFP_CLIMB_FT_PER_NM, Infinity);
+      if (pts[pts.length - 1].alt >= SID_TOP_FT) notes.add(`The drawing levels off at ${SID_TOP_FT.toLocaleString()}′.`);
+
+      return {
+        apt, rw, ref, headingTrue, toTrue, pts, s, markers, glide: null, notes: [...notes],
+        ap: { id: sidId, name: chartName || sidId, runway: rwId, type: 'SID' },
+        groundFt: apt.elevFt || 0, mapIdx: null, fafIdx: null
+      };
+    }
+
+    // Consecutive points of the same segment, each run joined to the point before it
+    function cifpSegRuns(b) {
+      const runs = [];
+      b.pts.forEach((p, i) => {
+        const last = runs[runs.length - 1];
+        if (last && last.seg === p.seg) last.idx.push(i);
+        else runs.push({ seg: p.seg, idx: i > 0 ? [i - 1, i] : [i] });
+      });
+      return runs.filter(r => r.idx.length > 1);
+    }
+
     // Local NM (east/north) -> scene units, with final course pointing toward -x.
     function cifpToScene(b, p, altFt) {
       const h = THREE.MathUtils.degToRad(b.headingTrue);
@@ -1791,7 +2004,7 @@
 
     function cifpLabelScale(b) {
       const size = cifpSceneBounds(b).getSize(new THREE.Vector3());
-      return THREE.MathUtils.clamp(Math.max(size.x, size.z) / 70, 0.8, 3.2);
+      return THREE.MathUtils.clamp(Math.max(size.x, size.z) / 70, 0.8, b.ap.type === 'SID' ? 12 : 3.2);
     }
 
     function buildCifpGroup() {
@@ -1825,7 +2038,7 @@
       // Range rings every 5 NM from the threshold
       const extent = cifpSceneBounds(b).getSize(new THREE.Vector3());
       const maxNm = Math.ceil(Math.max(extent.x, extent.z) / CIFP_UNITS_PER_NM / 5) * 5;
-      for (let nm = 5; nm <= Math.min(maxNm, 40); nm += 5) {
+      for (let nm = 5; nm <= Math.min(maxNm, 40); nm += maxNm > 80 ? 10 : 5) {
         const r = nm * CIFP_UNITS_PER_NM;
         const ring = new THREE.Mesh(
           new THREE.RingGeometry(r - 0.08 * ls, r + 0.08 * ls, 128),
@@ -1848,16 +2061,11 @@
       g.add(nLbl);
 
       // Path segments
-      ['transition', 'final', 'missed'].forEach(seg => {
-        const idx = b.pts.map((p, i) => i).filter(i => b.pts[i].seg === seg);
-        if (!idx.length) return;
-        // Start each segment where the previous one ended so the line is continuous.
-        if (idx[0] > 0) idx.unshift(idx[0] - 1);
+      cifpSegRuns(b).forEach(({ seg, idx }) => {
         const v = idx.map(i => cifpToScene(b, b.pts[i], b.pts[i].alt));
-        if (v.length < 2) return;
         const c = CIFP_COLORS[seg];
         g.add(buildRibbon(v, seg === 'final' ? 0.9 * ls : 0.5 * ls, c.ribbon, seg === 'final' ? 0.3 : 0.2));
-        g.add(buildLine(v, c.line, seg === 'missed'));
+        g.add(buildLine(v, c.line, seg === 'missed' || seg === 'vectors'));
         // Curtain to the ground every few points, to read height against the map
         for (let k = 0; k < v.length; k += Math.max(1, Math.floor(v.length / 12))) {
           g.add(buildLine([v[k], new THREE.Vector3(v[k].x, 0, v[k].z)], 0x1e293b));
@@ -1882,7 +2090,7 @@
 
       // Georeferenced plate under the procedure
       cifpPlateQuad = null;
-      if (plateGeo && plateGeo.ok && plateGeo.originId === geoOrigin().id) {
+      if (plateGeo && plateGeo.ok && plateGeo.originId.startsWith(geoOrigin().id)) {
         cifpPlateQuad = buildPlateQuad(q => cifpToScene(b, q, b.groundFt));
         g.add(cifpPlateQuad);
       }
@@ -1921,7 +2129,9 @@
     }
 
     function cifpRenderNotes() {
-      const el = document.getElementById('cifp-notes');
+      const sid = cifpState?.kind === 'sid';
+      document.getElementById(sid ? 'cifp-notes' : 'dep-notes').classList.add('hidden');
+      const el = document.getElementById(sid ? 'dep-notes' : 'cifp-notes');
       if (!cifpState) { el.classList.add('hidden'); el.innerHTML = ''; return; }
       el.innerHTML = '<div class="font-semibold text-amber-300">Drawn with assumptions:</div>' +
         cifpState.built.notes.map(n => `<div>• ${n}</div>`).join('');
@@ -1947,6 +2157,15 @@
         || ids.find(a => a[1].toUpperCase().includes(q)) || [])[0] || null;
     }
 
+    async function cifpFetchAirport(id) {
+      if (!cifpCache[id]) {
+        const res = await fetch(`${CIFP_BASE}apt/${id}.json`);
+        if (!res.ok) throw new Error(`No CIFP file for ${id}`);
+        cifpCache[id] = await res.json();
+      }
+      return cifpCache[id];
+    }
+
     async function cifpLoadAirport() {
       const status = document.getElementById('cifp-status');
       const apSel = document.getElementById('cifp-ap-select');
@@ -1956,19 +2175,14 @@
         const id = cifpResolveAirport(document.getElementById('cifp-apt-input').value);
         if (!id) { status.textContent = 'No approaches found for that airport in the CIFP.'; return; }
         status.textContent = `Loading ${id}…`;
-        if (!cifpCache[id]) {
-          const res = await fetch(`${CIFP_BASE}apt/${id}.json`);
-          if (!res.ok) throw new Error(`No CIFP file for ${id}`);
-          cifpCache[id] = await res.json();
-        }
-        cifpAirport = cifpCache[id];
+        cifpAirport = await cifpFetchAirport(id);
         document.getElementById('cifp-apt-input').value = id;
         const aps = Object.values(cifpAirport.approaches).sort((a, b) => a.name.localeCompare(b.name));
         apSel.innerHTML = aps.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
         apSel.classList.remove('hidden');
         document.getElementById('cifp-actions').classList.remove('hidden');
         cifpFillTransitions();
-        status.textContent = `${cifpAirport.name} • ${aps.length} approaches • elev ${cifpAirport.elevFt}′`;
+        status.textContent = `${cifpAirport.name} • ${aps.length || 'no'} approaches • elev ${cifpAirport.elevFt}′`;
       } catch (err) {
         status.textContent = `Could not load CIFP data: ${err.message}`;
       }
@@ -1987,8 +2201,9 @@
     function cifpBuild() {
       if (!cifpAirport) return;
       const apId = document.getElementById('cifp-ap-select').value;
+      if (!apId) return;
       const trans = document.getElementById('cifp-trans-select').value || null;
-      cifpState = { apt: cifpAirport.id, apId, trans, built: cifpBuildPath(cifpAirport, apId, trans) };
+      cifpState = iapProc = { kind: 'iap', apt: cifpAirport.id, apId, trans, built: cifpBuildPath(cifpAirport, apId, trans) };
       customProcedure = null;
       activeProfile = 'cifp';
       progress = 0;
@@ -2003,7 +2218,7 @@
     }
 
     function cifpClear() {
-      cifpState = null;
+      cifpState = iapProc = null;
       activeProfile = 'ils';
       cifpRenderNotes();
       updateDraftBadge();
@@ -2012,14 +2227,24 @@
     }
 
     function cifpSceneSettings() {
-      const on = !!cifpState && currentStage === 'approach';
-      controls.maxDistance = on ? 900 : 240;
-      camera.far = on ? 3000 : 800;
+      const on = isProcStage();
+      let dist = 900;
+      if (on) {
+        // Long departures run past 200 NM, so let the camera back off far enough to see all of it
+        const size = cifpSceneBounds(cifpState.built).getSize(new THREE.Vector3());
+        dist = Math.max(900, size.length() * 2.2);
+      }
+      controls.maxDistance = on ? dist : 240;
+      camera.near = on ? 1 : 0.1; // long scenes need the depth precision, or the plate flickers into the ground
+      camera.far = on ? dist * 3.4 : 800;
+      ground.position.y = on ? -0.06 - dist / 3000 : -0.06;
       camera.updateProjectionMatrix();
-      scene.fog.density = on ? 0.0009 : 0.0032;
-      ground.scale.setScalar(on ? 3 : 1);
+      scene.fog.density = on ? 0.0009 * 900 / dist : 0.0032;
+      ground.scale.setScalar(on ? dist / 300 : 1);
       grid.visible = !on;
     }
+
+    const buildProcStage = () => currentStage === 'departure' ? buildDepartureStage() : buildApproachStage();
 
     function buildApproachStage() {
       const root = stageRoots.approach;
@@ -2294,8 +2519,8 @@
         img.src = url;
       });
     }
-    async function loadMosaic(bbox, z, urlFn) {
-      const nw = localToGeo(bbox.e0, bbox.n1), se = localToGeo(bbox.e1, bbox.n0);
+    async function loadMosaic(bbox, z, urlFn, toGeo = localToGeo) {
+      const nw = toGeo(bbox.e0, bbox.n1), se = toGeo(bbox.e1, bbox.n0);
       const a = lonLatToWorldPx(nw.lon, nw.lat, z), b = lonLatToWorldPx(se.lon, se.lat, z);
       const tx0 = Math.floor(a.x / 256), ty0 = Math.floor(a.y / 256);
       const tx1 = Math.floor(b.x / 256), ty1 = Math.floor(b.y / 256);
@@ -2315,9 +2540,9 @@
       await Promise.all(jobs);
       return { canvas, ctx, z, originX: tx0 * 256, originY: ty0 * 256, failed, total: jobs.length };
     }
-    function pickZoom(bbox, maxZ, maxPx) {
+    function pickZoom(bbox, maxZ, maxPx, toGeo = localToGeo) {
       for (let z = maxZ; z > 6; z--) {
-        const nw = localToGeo(bbox.e0, bbox.n1), se = localToGeo(bbox.e1, bbox.n0);
+        const nw = toGeo(bbox.e0, bbox.n1), se = toGeo(bbox.e1, bbox.n0);
         const a = lonLatToWorldPx(nw.lon, nw.lat, z), b = lonLatToWorldPx(se.lon, se.lat, z);
         if ((b.x - a.x) + 512 <= maxPx && (b.y - a.y) + 512 <= maxPx) return z;
       }
@@ -2762,7 +2987,10 @@
         const [vx, vy] = viewport.convertToViewportPoint(t[4], t[5]);
         const fh = Math.hypot(t[2], t[3]) * viewport.scale;
         const w = (it.width || str.length * fh * 0.6) * viewport.scale;
-        items.push({ str, x: vx, y: vy, w, h: fh });
+        // Unit vector along the text; departure plates are often printed sideways
+        const [ax, ay] = viewport.convertToViewportPoint(t[4] + t[0], t[5] + t[1]);
+        const al = Math.hypot(ax - vx, ay - vy);
+        items.push({ str, x: vx, y: vy, w, h: fh, ux: al ? (ax - vx) / al : 1, uy: al ? (ay - vy) / al : 0 });
       });
       return items;
     }
@@ -2776,8 +3004,8 @@
         while ((m = re.exec(up))) {
           const name = m[0];
           if (!known[name] || name.length < 3) continue;
-          const cx = it.x + it.w * ((m.index + name.length / 2) / Math.max(up.length, 1));
-          hits.push({ name, x: cx, y: it.y - it.h * 0.35, e: known[name].e, n: known[name].n });
+          const along = it.w * ((m.index + name.length / 2) / Math.max(up.length, 1)), rise = it.h * 0.35;
+          hits.push({ name, x: it.x + it.ux * along + it.uy * rise, y: it.y + it.uy * along - it.ux * rise, e: known[name].e, n: known[name].n });
         }
       });
       return hits;
@@ -2826,7 +3054,7 @@
         Object.entries(b.apt.fixes || {}).forEach(([name, f]) => {
           if (!Array.isArray(f) || f[0] == null || /^RW\d/.test(name)) return;
           const q = geoToLocal(f[0], f[1]);
-          if (Math.hypot(q.e, q.n) < 80) known[name] = { name, ...q };
+          if (Math.hypot(q.e, q.n) < (cifpState.kind === 'sid' ? 400 : 80)) known[name] = { name, ...q };
         });
       } else {
         const { pts } = geoResolvePoints();
@@ -2876,6 +3104,52 @@
         used: best.inliers.map(h => h.name),
         confidence: best.inliers.length >= 3 ? 'auto' : 'low'
       };
+    }
+
+    // Departure plates are drawn "not to scale", so no placement fits every fix. Find the one that puts the
+    // most of this SID's own fixes roughly right, allowing more error farther out, and say how far off it is.
+    function georefSidPlate(canvas, items) {
+      const { apt, ap } = cifpState.built;
+      const sid = apt.sids[ap.id];
+      const own = new Set();
+      [sid.runway, sid.common, sid.enroute].forEach(g => Object.values(g).forEach(legs => legs.forEach(l => { if (l.fix) own.add(l.fix); })));
+      const known = geoKnownPoints();
+      Object.keys(known).forEach(k => { if (!own.has(k)) delete known[k]; });
+      const hits = findFixHits(items, known);
+      const tol = h => Math.max(2, 0.25 * Math.hypot(h.e, h.n));
+      const inliersOf = f => {
+        const best = {};
+        hits.forEach(h => {
+          const q = fitApply(f, h.x, h.y), d = Math.hypot(q.e - h.e, q.n - h.n);
+          if (d < tol(h) && (!best[h.name] || d / tol(h) < best[h.name].d / tol(h))) best[h.name] = { h, d };
+        });
+        return Object.values(best);
+      };
+      let win = null;
+      for (let i = 0; i < hits.length; i++) for (let j = i + 1; j < hits.length; j++) {
+        if (hits[i].name === hits[j].name || Math.hypot(hits[i].x - hits[j].x, hits[i].y - hits[j].y) < 60) continue;
+        const f = similarityFit([hits[i], hits[j]]);
+        if (!f) continue;
+        // North is up or the page is turned a quarter turn; anything else is a chance match
+        const turn = Math.atan2(f.b, f.a) / DEG;
+        if (Math.abs(turn - Math.round(turn / 90) * 90) > 15) continue;
+        const inl = inliersOf(f);
+        const score = inl.length - inl.reduce((t, o) => t + o.d / tol(o.h), 0) / Math.max(inl.length, 1);
+        if (!win || score > win.score) win = { score, f, inl };
+      }
+      if (!win || win.inl.length < 3) return null;
+      const fit = similarityFit(win.inl.map(o => o.h));
+      const off = win.inl.map(o => { const q = fitApply(fit, o.h.x, o.h.y); return Math.hypot(q.e - o.h.e, q.n - o.h.n); });
+      return { fit, used: win.inl.map(o => o.h.name), avg: off.reduce((a, b) => a + b, 0) / off.length };
+    }
+
+    // No usable fixes on a departure plate: centre it under the route, about as wide as the route is long
+    function sidFallbackFit(canvas) {
+      const pts = cifpState.built.pts;
+      const e = pts.map(p => p.e), n = pts.map(p => p.n);
+      const e0 = Math.min(...e), e1 = Math.max(...e), n0 = Math.min(...n), n1 = Math.max(...n);
+      const s = Math.max(e1 - e0, n1 - n0, 10) / Math.max(canvas.width, canvas.height);
+      return { a: s, b: 0, tx: (e0 + e1) / 2 - canvas.width / 2 * s, ty: (n0 + n1) / 2 + canvas.height / 2 * s };
     }
 
     function defaultPlateFit(canvas) {
@@ -2939,9 +3213,16 @@
     }
 
     // Called whenever a plate image (and, for PDFs, its text layer) is loaded
-    let plateRaw = null; // { canvas, items, name } of the last loaded plate
+    let plateRaw = null; // { canvas, items, name, kind } of the last loaded plate; kind = procedure it was loaded with
+
+    // A departure plate has no place under an approach, and the other way round
+    function plateFitsStage() {
+      const want = { departure: 'sid', approach: 'iap', terrain: cifpState?.kind }[currentStage];
+      return !plateRaw?.kind || !want || plateRaw.kind === want;
+    }
+
     function setPlateForTerrain(canvas, items, name) {
-      plateRaw = { canvas, items, name };
+      plateRaw = { canvas, items, name, kind: cifpState?.kind };
       plateGeo = null;
       plateGeoRefresh();
     }
@@ -2949,26 +3230,46 @@
     // (Re)place the plate in the current local frame. Cheap no-op when it is already placed there.
     function plateGeoRefresh() {
       if (!plateRaw) return;
-      const originId = geoOrigin().id;
+      if (!plateFitsStage()) {
+        if (plateGeo) { plateGeo = null; buildPlateDrape(); if (isProcStage()) buildProcStage(); }
+        return;
+      }
+      const sid = cifpState?.kind === 'sid';
+      const originId = geoOrigin().id + (sid ? `:${cifpState.apId}` : '');
       if (plateGeo && plateGeo.originId === originId) return;
       const { canvas, items, name } = plateRaw;
+      if (sid) {
+        const g = items && items.length ? georefSidPlate(canvas, items) : null;
+        plateGeo = {
+          ok: true, originId, canvas, name, fit: g ? g.fit : sidFallbackFit(canvas),
+          status: g
+            ? `Departure plates aren't to scale, so this one is a best fit on ${g.used.length} fixes, off by ${g.avg.toFixed(1)} NM on average. Trust the 3D path for position.`
+            : "This plate couldn't be lined up with the route (departure plates aren't to scale), so it's laid flat under it. Trust the 3D path for position."
+        };
+        plateGeoApply();
+        return;
+      }
       const res = items && items.length ? georefPlate(canvas, items) : { ok: false, reason: 'image upload has no text layer (upload the PDF for auto-placement)' };
       if (res.ok) {
         plateGeo = { ok: true, originId, canvas: res.canvas, fit: res.fit, name, status: `Plate auto-placed from ${res.used.join(', ')} (rms ${res.rms.toFixed(2)} NM${res.confidence === 'low' ? ', low confidence' : ''})` };
       } else {
         plateGeo = { ok: false, originId, canvas, fit: defaultPlateFit(canvas), name, status: `Plate not auto-placed: ${res.reason}. Use the Chart Overlay sliders to align it.` };
       }
+      plateGeoApply();
+    }
+
+    function plateGeoApply() {
       const el = document.getElementById('geo-plate-status');
       if (el) el.textContent = plateGeo.status;
-      if (geoTerrain && geoTerrain.procId === originId) buildPlateDrape();
-      if (currentStage === 'approach' && cifpState) buildApproachStage();
+      if (geoTerrain && geoTerrain.procId === geoOrigin().id) buildPlateDrape();
+      if (isProcStage()) buildProcStage();
       applyChartTransform();
     }
 
     function clearPlateForTerrain() {
       plateGeo = null;
       plateRaw = null;
-      if (currentStage === 'approach' && cifpState) buildApproachStage();
+      if (isProcStage()) buildProcStage();
       buildPlateDrape();
       const el = document.getElementById('geo-plate-status');
       if (el) el.textContent = 'No plate loaded. Upload the FAA PDF under Chart Overlay to drape it here.';
@@ -2995,9 +3296,9 @@
           <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Real Terrain • ${cifpState.apt} ${b.ap.name}</div>
           <div class="space-y-2">
             ${toggleRow('geo-imagery', 'Satellite Imagery', 'Off = shaded elevation tint', '#a3e635', geoState.imagery)}
-            ${toggleRow('geo-glidepath', 'Approach Path', `${cifpState.trans ? cifpState.trans + ' transition • ' : ''}${b.glide ? 'GP ' + b.glide.angle.toFixed(2) + '°' : 'step-downs'}`, '#10b981', geoState.glidepath)}
+            ${toggleRow('geo-glidepath', cifpState.kind === 'sid' ? 'Departure Path' : 'Approach Path', `${cifpState.trans ? cifpState.trans + ' transition • ' : ''}${b.glide ? 'GP ' + b.glide.angle.toFixed(2) + '°' : cifpState.kind === 'sid' ? '200+ ft/NM' : 'step-downs'}`, '#10b981', geoState.glidepath)}
             ${toggleRow('geo-fixes', 'Fixes', 'CIFP lat/lon, altitude pillars', '#38bdf8', geoState.fixes)}
-            ${toggleRow('geo-missed', 'Missed Approach', 'Coded missed approach legs', '#f43f5e', geoState.missed)}
+            ${cifpState.kind === 'sid' ? '' : toggleRow('geo-missed', 'Missed Approach', 'Coded missed approach legs', '#f43f5e', geoState.missed)}
             ${toggleRow('geo-plate', 'Plate Draped on Terrain', 'Load the plate under Chart Overlay', '#f59e0b', geoState.plate)}
           </div>
           <p id="geo-status" class="mt-2 text-[10px] text-sky-300 leading-snug">${geoStatusText || 'Loading terrain…'}</p>
@@ -3008,7 +3309,7 @@
 
     function bindTerrainToggles() {
       ['imagery', 'glidepath', 'fixes', 'missed', 'plate'].forEach(k => {
-        document.getElementById(`geo-${k}`).addEventListener('change', e => {
+        document.getElementById(`geo-${k}`)?.addEventListener('change', e => {
           geoState[k] = e.target.checked;
           if (k === 'imagery') applyGeoTerrainMaterial();
           else if (k === 'plate') updatePlateDrapeUVs();
@@ -3018,7 +3319,15 @@
       });
     }
 
+    // Departures can run ten times longer than an approach, so their labels grow to stay readable
+    function geoLabelScale() {
+      if (cifpState?.kind !== 'sid') return 1;
+      const size = cifpSceneBounds(cifpState.built).getSize(new THREE.Vector3());
+      return THREE.MathUtils.clamp(Math.max(size.x, size.z) * UNITS_PER_NM / CIFP_UNITS_PER_NM / 180, 1, 8);
+    }
+
     function buildTerrainStageCifp() {
+      const ls = geoLabelScale();
       const root = stageRoots.terrain;
       clearGroup(root);
       const b = cifpState.built;
@@ -3036,31 +3345,27 @@
         root.add(rwy);
       });
 
-      const show = { transition: geoState.glidepath, final: geoState.glidepath, missed: geoState.missed };
-      ['transition', 'final', 'missed'].forEach(seg => {
-        if (!show[seg]) return;
-        const idx = b.pts.map((_, i) => i).filter(i => b.pts[i].seg === seg);
-        if (!idx.length) return;
-        if (idx[0] > 0) idx.unshift(idx[0] - 1);
+      const show = seg => seg === 'missed' ? geoState.missed : geoState.glidepath;
+      cifpSegRuns(b).forEach(({ seg, idx }) => {
+        if (!show(seg)) return;
         const v = idx.map(i => L(b.pts[i], b.pts[i].alt));
-        if (v.length < 2) return;
         const c = CIFP_COLORS[seg];
-        root.add(geoRibbon(v, seg === 'final' ? 1.4 : 0.8, c.ribbon, seg === 'final' ? 0.3 : 0.2));
-        root.add(buildLine(v, c.line, seg === 'missed'));
+        root.add(geoRibbon(v, seg === 'final' ? 1.4 : 0.8 * ls, c.ribbon, seg === 'final' ? 0.3 : 0.2));
+        root.add(buildLine(v, c.line, seg === 'missed' || seg === 'vectors'));
       });
 
       if (geoState.fixes) {
         b.markers.forEach(m => {
           const p = b.pts[m.idx];
-          if (!show[p.seg]) return;
+          if (!show(p.seg)) return;
           const c = CIFP_COLORS[p.seg];
           root.add(geoPillar(p.e, p.n, p.alt, c.line));
-          const dot = new THREE.Mesh(new THREE.SphereGeometry(0.7, 14, 14), new THREE.MeshBasicMaterial({ color: m.role === 'FAF' ? 0xfef08a : 0xf8fafc }));
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(0.7 * ls, 14, 14), new THREE.MeshBasicMaterial({ color: m.role === 'FAF' ? 0xfef08a : 0xf8fafc }));
           dot.position.copy(L(p, p.alt));
           root.add(dot);
           const text = [m.role, m.name, cifpAltText(m.leg)].filter(Boolean).join(' ');
-          const lbl = createTextSprite(text, c.css, c.bg, c.border, 1.0);
-          lbl.position.copy(dot.position).add(new THREE.Vector3(0, 3.0, 0));
+          const lbl = createTextSprite(text, c.css, c.bg, c.border, ls);
+          lbl.position.copy(dot.position).add(new THREE.Vector3(0, 3.0 * ls, 0));
           root.add(lbl);
         });
       }
@@ -3140,7 +3445,7 @@
 
     // Returns true when the georeferenced quad is standing in for the flat chart plane
     function updateCifpPlateQuad() {
-      if (!cifpPlateQuad || !cifpPlateQuad.parent || currentStage !== 'approach' || !cifpState) return false;
+      if (!cifpPlateQuad || !cifpPlateQuad.parent || !isProcStage()) return false;
       positionPlateQuad(cifpPlateQuad);
       cifpPlateQuad.visible = chartState.visible;
       cifpPlateQuad.material.opacity = chartState.opacity;
@@ -3173,7 +3478,7 @@
         const idx = await loadChartsIndex();
         for (const [apt, rows] of Object.entries(idx.airports || {})) {
           const row = rows.find(r => (r[2] || '').toUpperCase() === base);
-          if (row) return { apt, proc: row[1], via: 'file name' };
+          if (row) return { apt, proc: row[1], code: row[0], sid: (row[3] || '').split('.')[0], via: 'file name' };
         }
       } catch (e) { /* charts index unavailable; fall back to text */ }
       if (!items || !items.length) return null;
@@ -3183,16 +3488,20 @@
       items.forEach(i => { for (const m of i.str.toUpperCase().matchAll(/\(([A-Z0-9]{3,4})\)/g)) if (!stop.has(m[1])) counts[m[1]] = (counts[m[1]] || 0) + 1; });
       try { await cifpLoadIndex(); } catch (e) { return null; }
       const apt = Object.keys(counts).sort((a, b) => counts[b] - counts[a]).find(id => cifpResolveAirport(id) && cifpIndex.airports.some(a => a[0] === id || a[0] === 'K' + id || a[0] === 'P' + id));
+      // Departure plates print their computer code, e.g. "(BARII3.BARII)"
+      const code = items.map(i => i.str).join(' ').toUpperCase().match(/\(\s*([A-Z]{2,6}\d)\s*\.\s*[A-Z0-9]{2,6}\s*\)/);
+      if (apt && code) return { apt, proc: code[1], code: 'DP', sid: code[1], via: 'plate text' };
       return apt && title ? { apt, proc: title, via: 'plate text' } : null;
     }
 
     // Load the airport's CIFP and build the approach that matches the plate. Returns a short status.
     async function buildProcedureForPlate(id) {
       if (!id) return { ok: false, msg: 'Could not tell which procedure this plate is, so the 3D path was not changed.' };
+      if (id.code === 'DP' || id.code === 'ODP') return buildSidForPlate(id);
       try {
         await cifpLoadIndex();
         const aptId = cifpResolveAirport(id.apt);
-        if (!aptId) return { ok: false, msg: `${id.apt} has no approaches in the CIFP.` };
+        if (!aptId || id.code === 'STR') return id.code === 'STR' ? { ok: false, msg: 'Arrivals (STARs) have no 3D path yet, so only the plate is shown.' } : { ok: false, msg: `${id.apt} has no approaches in the CIFP.` };
         document.getElementById('cifp-apt-input').value = aptId;
         await cifpLoadAirport();
         if (!cifpAirport || cifpAirport.id !== aptId) return { ok: false, msg: `Could not load CIFP data for ${aptId}.` };
@@ -3205,6 +3514,499 @@
       } catch (e) {
         return { ok: false, msg: `Could not build the procedure (${e.message}).` };
       }
+    }
+
+    // =========================================================================
+    // 7c. DEPARTURE CHARTS (d-TPP plate + SID coded in the CIFP)
+    // =========================================================================
+    let depData = null; // { apt: CIFP airport or null, list: [{ name, sid, item }] } for the picked airport
+
+    function setDepStatus(text, cls = 'text-slate-400') {
+      const el = document.getElementById('dep-status');
+      el.textContent = text;
+      el.className = `text-[10px] ${cls} leading-snug`;
+    }
+
+    async function depLoadAirport(raw = document.getElementById('dep-apt-input').value) {
+      const q = raw.trim().toUpperCase();
+      if (q.length < 3) { setDepStatus('Enter an airport identifier, e.g. DTW or KDEN.', 'text-rose-300'); return false; }
+      setDepStatus(`Looking up departures for ${q}…`, 'text-sky-300');
+      let charts = { apt: q, list: [] }, idx = null, apt = null;
+      try { idx = await loadChartsIndex(); charts = chartsForAirport(idx, q); } catch (e) { /* plates unavailable; the coded SIDs may still load */ }
+      try {
+        await cifpLoadIndex();
+        const icao = idx && Object.keys(idx.icao || {}).find(k => idx.icao[k] === charts.apt);
+        const id = [icao, charts.apt, 'K' + charts.apt, 'P' + charts.apt, q].find(c => c && cifpIndex.airports.some(a => a[0] === c));
+        apt = id ? await cifpFetchAirport(id) : null;
+      } catch (e) { /* coded data unavailable; plates still work */ }
+
+      const sids = apt?.sids || {};
+      const list = charts.list
+        .filter(c => (c.chart_code === 'DP' || c.chart_code === 'ODP') && !/,\s*CONT\./.test(c.chart_name))
+        .map(c => ({ name: c.chart_name, sid: sids[c.sid] ? c.sid : null, item: c }));
+      Object.keys(sids).filter(id => !list.some(x => x.sid === id)).forEach(id => list.push({ name: id, sid: id, item: null }));
+      charts.list.filter(c => c.chart_code === 'MIN').forEach(c => list.push({ name: `${c.chart_name} (text ODPs)`, sid: null, item: c }));
+
+      depData = { apt, faa: charts.apt, list };
+      document.getElementById('dep-pick').classList.toggle('hidden', !list.length);
+      if (idx) document.getElementById('dep-cycle').textContent = `d-TPP ${idx.cycle}`;
+      if (!list.length) { setDepStatus(`No departure charts found for ${q}.`, 'text-amber-300'); return false; }
+      document.getElementById('dep-apt-input').value = charts.apt;
+      document.getElementById('dep-proc-select').innerHTML = list
+        .map((x, i) => `<option value="${i}">${x.name}${x.sid ? '' : ' · plate only'}</option>`).join('');
+      depFillOptions();
+      const n = list.filter(x => x.sid).length;
+      setDepStatus(`${apt ? apt.name : charts.apt} • ${n} departure${n === 1 ? '' : 's'} with a 3D path`);
+      return true;
+    }
+
+    const depPicked = () => depData?.list[Number(document.getElementById('dep-proc-select').value)];
+
+    function depFillOptions() {
+      const pick = depPicked();
+      const sid = pick?.sid && depData.apt.sids[pick.sid];
+      const link = document.getElementById('dep-pdf-link');
+      link.classList.toggle('hidden', !pick?.item);
+      if (pick?.item) link.href = pick.item.pdf_path;
+      document.getElementById('dep-path-row').classList.toggle('hidden', !sid);
+      if (!sid) return;
+      const rwys = sidRunways(depData.apt, sid);
+      const keep = document.getElementById('dep-rwy-select').value;
+      document.getElementById('dep-rwy-select').innerHTML = rwys.map(r => `<option value="${r}">${r.replace('RW', '')}</option>`).join('');
+      if (rwys.includes(keep)) document.getElementById('dep-rwy-select').value = keep;
+      const trans = Object.keys(sid.enroute);
+      document.getElementById('dep-trans-select').innerHTML = trans.map(t => `<option value="${t}">${t}</option>`).join('') + '<option value="">None</option>';
+    }
+
+    // Draw the picked departure. Returns the same { ok, msg } shape as buildProcedureForPlate.
+    function depBuild() {
+      const pick = depPicked();
+      if (!pick) return { ok: false, msg: 'Pick a departure first.' };
+      const rw = document.getElementById('dep-rwy-select').value;
+      const trans = document.getElementById('dep-trans-select').value || null;
+      let res;
+      if (!pick.sid || !rw) {
+        depProc = null;
+        res = { ok: false, msg: `${pick.name} isn't in the FAA coded data, so there is no 3D path, only the plate.` };
+      } else {
+        depProc = {
+          kind: 'sid', apt: depData.apt.id, apId: pick.sid, trans,
+          built: sidBuildPath(depData.apt, pick.sid, rw, trans, pick.name)
+        };
+        res = { ok: true, msg: `Built ${depData.apt.id} ${pick.name} off runway ${rw.replace('RW', '')}${trans ? ' via ' + trans : ''} from the CIFP.` };
+      }
+      const stay = currentStage === 'terrain' && depProc;
+      cifpState = depProc;
+      activeProfile = depProc ? 'cifp' : 'std200';
+      switchStage(stay ? 'terrain' : 'departure');
+      setDepStatus(res.msg, res.ok ? 'text-emerald-300' : 'text-amber-300');
+      return res;
+    }
+
+    // A departure plate was picked in Chart Overlay or uploaded: select it in the departure panel and build it
+    async function buildSidForPlate(id) {
+      if (!await depLoadAirport(id.apt)) return { ok: false, msg: `No departures found for ${id.apt}.` };
+      const base = id.proc.replace(/,\s*CONT\..*$/, '');
+      const i = depData.list.findIndex(x => (id.sid && x.sid === id.sid) || x.name === base);
+      if (i < 0) return { ok: false, msg: `${id.proc} isn't in the FAA coded data, so there is no 3D path, only the plate.` };
+      document.getElementById('dep-proc-select').value = String(i);
+      depFillOptions();
+      return depBuild();
+    }
+
+    async function depLoad() {
+      const btn = document.getElementById('dep-load-btn');
+      btn.disabled = true;
+      try {
+        const pick = depPicked();
+        const built = depBuild();
+        clearChartOverlay();
+        if (pick?.item) await loadChartOnto3D(pick.item, { build: false, built });
+      } finally { btn.disabled = false; }
+    }
+
+    function depClear() {
+      depProc = null;
+      clearChartOverlay();
+      switchStage('departure');
+      setDepStatus('Showing the TERPS study scene.');
+    }
+
+    // =========================================================================
+    // 7d. ENROUTE CHARTS (FAA chart tiles on real terrain + airways from the CIFP)
+    //     Local frame: flat-earth NM around the chosen center. The square area
+    //     always spans 120 scene units, so labels keep one size.
+    // =========================================================================
+    const ENR_SPAN = 120;
+    const ENR_EXTRA_VERT = 3; // extra height on top of the slider; true scale is too flat over this much ground
+    const ENR_SERVICE = {
+      low: 'https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/IFR_AreaLow/MapServer',
+      high: 'https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/IFR_High/MapServer'
+    };
+    const ENR_FAMILY = { low: /^[VT]\d/, high: /^[JQ]\d/ };
+    const ENR_HALF_WIDTH_NM = 4;
+    let enrReal = null;        // { id, label, center, radius, chart, airways, selected, ground, play }
+    let enrToken = 0;          // drops results of a load that was superseded
+    let airwaysPromise = null;
+    const enrShow = { chart: true, shelf: true, others: true, fixes: true };
+
+    function loadAirways() {
+      if (!airwaysPromise) {
+        airwaysPromise = fetch(`${CIFP_BASE}airways.json`)
+          .then(res => { if (!res.ok) throw new Error(`airways.json HTTP ${res.status}`); return res.json(); })
+          .catch(err => { airwaysPromise = null; throw err; });
+      }
+      return airwaysPromise;
+    }
+
+    function setEnrStatus(text, cls = 'text-slate-400') {
+      const el = document.getElementById('enr-status');
+      el.textContent = text;
+      el.className = `text-[10px] ${cls} leading-snug`;
+    }
+
+    // Airport ident first (DTW, KDTW), then VOR, then any fix on an airway
+    async function enrResolveCenter(q, data) {
+      await cifpLoadIndex();
+      const row = ['', 'K', 'P'].map(p => cifpIndex.airports.find(a => a[0] === p + q)).find(Boolean);
+      if (row) {
+        const a = await cifpFetchAirport(row[0]);
+        return { id: row[0], label: `${row[0]} ${row[1]}`, lat: a.lat, lon: a.lon };
+      }
+      const hits = Object.keys(data.points).filter(k => k.split('.')[0] === q);
+      const rank = k => (k.endsWith('.v') ? 0 : 2) + (/\.K\d\./.test(k) ? 0 : 1);
+      const key = hits.sort((a, b) => rank(a) - rank(b))[0];
+      if (!key) return null;
+      const [lat, lon] = data.points[key];
+      return { id: q, label: `${q}${key.endsWith('.v') ? ' VOR' : ''}`, lat, lon };
+    }
+
+    const enrUnits = r => ENR_SPAN / 2 / r.radius; // scene units per NM
+    const enrToLocal = (c, lat, lon) => cifpLocal(lat, lon, c);
+    const enrToGeo = c => (e, n) => ({ lat: c.lat + n / 60, lon: c.lon + e / (60 * Math.cos(c.lat * DEG)) });
+    const enrY = (ft, r = enrReal) => ft / FEET_PER_NM * enrUnits(r) * verticalExag * ENR_EXTRA_VERT;
+    const enrToScene = (p, ft) => new THREE.Vector3(p.e * enrUnits(enrReal), enrY(ft), -p.n * enrUnits(enrReal));
+
+    // Clip a segment to the square area; returns [t0, t1] along it, or null when outside
+    function enrClip(a, b, r) {
+      let t0 = 0, t1 = 1;
+      for (const [p, d] of [[a.e, b.e - a.e], [a.n, b.n - a.n]]) {
+        if (Math.abs(d) < 1e-9) { if (Math.abs(p) > r) return null; continue; }
+        const u = (-r - p) / d, v = (r - p) / d;
+        t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+      }
+      return t1 - t0 > 1e-6 ? [t0, t1] : null;
+    }
+
+    // Airways crossing the area: { name: { lengthNm, runs: [[segment, ...], ...] } }
+    function enrCollectAirways(data, center, radius, chart) {
+      const out = {};
+      const near = {};
+      const local = key => near[key] || (near[key] = enrToLocal(center, data.points[key][0], data.points[key][1]));
+      Object.entries(data.airways).forEach(([name, runs]) => {
+        if (!ENR_FAMILY[chart].test(name)) return;
+        const kept = [];
+        let lengthNm = 0;
+        runs.forEach(run => {
+          let cur = [];
+          for (let i = 0; i < run.length - 1; i++) {
+            const [ka, mea, meaBack, maa] = run[i], kb = run[i + 1][0];
+            const a = local(ka), b = local(kb);
+            const clip = enrClip(a, b, radius);
+            if (!clip) { if (cur.length) kept.push(cur); cur = []; continue; }
+            const at = t => ({ e: a.e + (b.e - a.e) * t, n: a.n + (b.n - a.n) * t });
+            const seg = { from: ka, to: kb, a: at(clip[0]), b: at(clip[1]), startsAtFix: clip[0] === 0, endsAtFix: clip[1] === 1, mea, meaBack, maa };
+            seg.len = cv.dist(seg.a, seg.b);
+            lengthNm += seg.len;
+            cur.push(seg);
+            if (!seg.endsAtFix) { kept.push(cur); cur = []; }
+          }
+          if (cur.length) kept.push(cur);
+        });
+        if (kept.length) out[name] = { lengthNm, runs: kept.sort((x, y) => y.reduce((s, g) => s + g.len, 0) - x.reduce((s, g) => s + g.len, 0)) };
+      });
+      return out;
+    }
+
+    // Closest approach of a segment to the area's center, NM
+    function enrDistToCenter({ a, b, len }) {
+      const t = THREE.MathUtils.clamp(-(a.e * (b.e - a.e) + a.n * (b.n - a.n)) / (len * len || 1), 0, 1);
+      return Math.hypot(a.e + (b.e - a.e) * t, a.n + (b.n - a.n) * t);
+    }
+
+    const enrFixName = key => key.split('.')[0];
+
+    // Fly the longest stretch of the selected airway at the MEA, changing altitude after each fix
+    function enrBuildPlayback(r) {
+      const segs = r.selected ? r.airways[r.selected].runs[0] : [];
+      const pts = [], meta = [];
+      let alt = segs.find(g => g.mea)?.mea || 0, dist = 0;
+      segs.forEach((g, i) => {
+        const target = g.mea || alt;
+        const n = Math.max(1, Math.ceil(g.len / 0.5));
+        for (let k = i ? 1 : 0; k <= n; k++) {
+          if (k) {
+            const d = g.len / n;
+            dist += d;
+            alt += THREE.MathUtils.clamp(target - alt, -d * 300, d * 300);
+          }
+          const t = k / n;
+          pts.push(enrToScene({ e: g.a.e + (g.b.e - g.a.e) * t, n: g.a.n + (g.b.n - g.a.n) * t }, alt));
+          meta.push({ alt, distNm: dist, mea: g.mea, next: enrFixName(g.to) });
+        }
+      });
+      if (pts.length < 2) { pts.push(enrToScene({ e: 0, n: 0 }, 0), enrToScene({ e: 1, n: 0 }, 0)); meta.push({}, {}); }
+      return { pts, meta, lengthNm: dist };
+    }
+
+    async function enrLoadGround(r) {
+      const toGeo = enrToGeo(r.center);
+      const bbox = { e0: -r.radius, e1: r.radius, n0: -r.radius, n1: r.radius };
+      const seg = 160, side = seg + 1;
+      const elevFt = new Float32Array(side * side);
+      const demZ = pickZoom(bbox, 11, 1536, toGeo);
+      const loadDem = async () => {
+        try {
+          const dem = await loadMosaic(bbox, demZ, TERRAIN_URL, toGeo);
+          if (dem.failed === dem.total) return false;
+          const px = dem.ctx.getImageData(0, 0, dem.canvas.width, dem.canvas.height).data;
+          for (let j = 0, k = 0; j < side; j++) for (let i = 0; i < side; i++, k++) {
+            const g = toGeo(bbox.e0 + i / seg * 2 * r.radius, bbox.n1 - j / seg * 2 * r.radius);
+            const p = lonLatToWorldPx(g.lon, g.lat, demZ);
+            const x = Math.min(Math.max(Math.round(p.x - dem.originX), 0), dem.canvas.width - 1);
+            const y = Math.min(Math.max(Math.round(p.y - dem.originY), 0), dem.canvas.height - 1);
+            const o = (y * dem.canvas.width + x) * 4;
+            // A failed tile leaves transparent pixels; treat it and lake/sea floor as sea level
+            elevFt[k] = px[o + 3] ? Math.max(0, (px[o] * 256 + px[o + 1] + px[o + 2] / 256 - 32768) * 3.28084) : 0;
+          }
+          return true;
+        } catch (e) { return false; }
+      };
+      const loadChart = async () => {
+        const base = ENR_SERVICE[r.chart];
+        let maxZ = 11;
+        try {
+          const info = await (await fetch(`${base}?f=json`)).json();
+          maxZ = info.maxLOD ?? info.tileInfo?.lods?.[info.tileInfo.lods.length - 1]?.level ?? maxZ;
+        } catch (e) { /* fall through to probing zoom levels */ }
+        const first = pickZoom(bbox, Math.min(maxZ, 12), 4096, toGeo);
+        for (let z = first; z >= Math.max(first - 3, 5); z--) {
+          try {
+            const m = await loadMosaic(bbox, z, (zz, x, y) => `${base}/tile/${zz}/${y}/${x}`, toGeo);
+            if (m.failed < m.total) return m;
+          } catch (e) { return null; }
+        }
+        return null;
+      };
+      const [demOk, chart] = await Promise.all([loadDem(), loadChart()]);
+
+      const uv = new Float32Array(side * side * 2);
+      if (chart) {
+        for (let j = 0, k = 0; j < side; j++) for (let i = 0; i < side; i++, k++) {
+          const g = toGeo(bbox.e0 + i / seg * 2 * r.radius, bbox.n1 - j / seg * 2 * r.radius);
+          const p = lonLatToWorldPx(g.lon, g.lat, chart.z);
+          uv[k * 2] = (p.x - chart.originX) / chart.canvas.width;
+          uv[k * 2 + 1] = 1 - (p.y - chart.originY) / chart.canvas.height;
+        }
+      }
+      const colors = new Float32Array(side * side * 3);
+      let top = 0;
+      elevFt.forEach(v => { top = Math.max(top, v); });
+      const range = Math.max(top, 1000);
+      elevFt.forEach((v, k) => {
+        const t = v / range;
+        colors[k * 3] = 0.16 + 0.5 * t; colors[k * 3 + 1] = 0.30 + 0.35 * t; colors[k * 3 + 2] = 0.20 + 0.2 * t;
+      });
+      const indices = [];
+      for (let j = 0; j < seg; j++) for (let i = 0; i < seg; i++) {
+        const a = j * side + i, c = a + side;
+        indices.push(a, c, a + 1, a + 1, c, c + 1);
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(side * side * 3), 3));
+      geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geometry.setIndex(indices);
+      let texture = null;
+      if (chart) {
+        texture = new THREE.CanvasTexture(chart.canvas);
+        texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      }
+      return { elevFt, side, geometry, texture, demOk, topFt: top };
+    }
+
+    function enrDisposeGround(r) {
+      if (!r?.ground) return;
+      r.ground.geometry.dispose();
+      r.ground.texture?.dispose();
+      r.ground = null;
+    }
+
+    function enrGroundFt(p) {
+      const g = enrReal.ground;
+      if (!g) return 0;
+      const idx = v => THREE.MathUtils.clamp(Math.round(v * (g.side - 1)), 0, g.side - 1);
+      return g.elevFt[idx((enrReal.radius - p.n) / (2 * enrReal.radius)) * g.side + idx((p.e + enrReal.radius) / (2 * enrReal.radius))];
+    }
+
+    async function enrLoad() {
+      const q = document.getElementById('enr-center-input').value.trim().toUpperCase();
+      const token = ++enrToken;
+      setEnrStatus(`Finding ${q}…`, 'text-sky-300');
+      try {
+        const data = await loadAirways();
+        const center = q && await enrResolveCenter(q, data);
+        if (token !== enrToken) return;
+        if (!center) { setEnrStatus(`“${q}” isn't an airport, VOR or airway fix in the FAA data.`, 'text-amber-300'); return; }
+        const r = {
+          id: center.id, label: center.label, center,
+          radius: Number(document.getElementById('enr-radius-select').value),
+          chart: document.getElementById('enr-chart-select').value, data
+        };
+        r.airways = enrCollectAirways(data, center, r.radius, r.chart);
+        const names = Object.keys(r.airways).sort((a, b) => r.airways[b].lengthNm - r.airways[a].lengthNm);
+        // Start on a long airway that passes near the center
+        const score = n => r.airways[n].lengthNm - 2 * Math.min(...r.airways[n].runs.flat().map(g => enrDistToCenter(g)));
+        r.selected = [...names].sort((a, b) => score(b) - score(a))[0] || null;
+        enrDisposeGround(enrReal);
+        enrReal = r;
+        document.getElementById('enr-cycle').textContent = `CIFP ${data.cycle}`;
+        if (currentStage === 'enroute') switchStage('enroute');
+        setEnrStatus('Loading the FAA chart and terrain…', 'text-sky-300');
+        const ground = await enrLoadGround(r);
+        if (token !== enrToken) { ground.geometry.dispose(); ground.texture?.dispose(); return; }
+        r.ground = ground;
+        if (currentStage === 'enroute') { buildEnrouteStage(); updateAircraftAndTelemetry(); }
+        const missing = [!ground.texture && 'the FAA chart image', !ground.demOk && 'terrain'].filter(Boolean);
+        setEnrStatus(`${r.label} • ${names.length ? `${names.length} airways` : `no ${r.chart === 'low' ? 'V or T' : 'J or Q'} airways here, try a wider area`}${missing.length ? `. Could not load ${missing.join(' or ')}.` : ''}`,
+          missing.length || !names.length ? 'text-amber-300' : 'text-emerald-300');
+      } catch (err) {
+        if (token === enrToken) setEnrStatus(`Could not load the enroute area (${err.message}).`, 'text-rose-300');
+      }
+    }
+
+    function enrClear() {
+      enrToken++;
+      enrDisposeGround(enrReal);
+      enrReal = null;
+      switchStage('enroute');
+      setEnrStatus('Showing the MEA/MOCA study scene.');
+    }
+
+    function enrSceneSettings() {
+      const on = !!enrReal;
+      controls.maxDistance = on ? 360 : 240;
+      camera.near = on ? 0.5 : 0.1;
+      camera.far = on ? 1200 : 800;
+      ground.position.y = on ? -0.4 : -0.06;
+      camera.updateProjectionMatrix();
+      scene.fog.density = on ? 0.0012 : 0.0032;
+      grid.visible = !on;
+    }
+
+    function buildEnrRealStage(root) {
+      const r = enrReal;
+      const u = enrUnits(r);
+      r.play = enrBuildPlayback(r);
+      aircraft.scale.setScalar(1.6);
+
+      if (r.ground) {
+        const g = r.ground, pos = g.geometry.attributes.position.array;
+        for (let j = 0, k = 0; j < g.side; j++) for (let i = 0; i < g.side; i++, k++) {
+          pos[k * 3] = (i / (g.side - 1) - 0.5) * ENR_SPAN;
+          pos[k * 3 + 1] = enrY(g.elevFt[k]);
+          pos[k * 3 + 2] = (j / (g.side - 1) - 0.5) * ENR_SPAN;
+        }
+        g.geometry.attributes.position.needsUpdate = true;
+        g.geometry.computeVertexNormals();
+        g.geometry.computeBoundingSphere();
+        const useChart = enrShow.chart && g.texture;
+        // The chart is shown unlit so its colors match the printed one
+        root.add(new THREE.Mesh(g.geometry, useChart
+          ? new THREE.MeshBasicMaterial({ map: g.texture })
+          : new THREE.MeshLambertMaterial({ vertexColors: true })));
+      }
+
+      const label = (text, p, y, c, scale) => {
+        const l = createTextSprite(text, c.css, c.bg, c.border, scale * 1.5);
+        l.position.set(p.e * u, y, -p.n * u);
+        root.add(l);
+      };
+      const mid = g => ({ e: (g.a.e + g.b.e) / 2, n: (g.a.n + g.b.n) / 2 });
+      const grey = CIFP_COLORS.vectors, blue = CIFP_COLORS.common, green = CIFP_COLORS.runway;
+
+      if (enrShow.others) {
+        Object.entries(r.airways).forEach(([name, w]) => {
+          if (name === r.selected) return;
+          const segs = w.runs.flat();
+          segs.forEach(g => { if (g.mea) root.add(buildLine([enrToScene(g.a, g.mea), enrToScene(g.b, g.mea)], blue.line)); });
+          const longest = segs.filter(g => g.mea).sort((a, b) => b.len - a.len)[0];
+          if (longest && longest.len * u > 8) label(name, mid(longest), enrY(longest.mea) + 0.7, blue, 0.42);
+        });
+      }
+
+      const sel = r.selected && r.airways[r.selected];
+      if (sel) {
+        sel.runs.forEach(run => run.forEach((g, i) => {
+          if (g.mea) {
+            const v = [enrToScene(g.a, g.mea), enrToScene(g.b, g.mea)];
+            if (enrShow.shelf) root.add(geoRibbon(v, ENR_HALF_WIDTH_NM * u, green.ribbon, 0.32));
+            root.add(buildLine(v, green.line));
+            const back = g.meaBack && g.meaBack !== g.mea ? ` / ${g.meaBack.toLocaleString()} opp` : '';
+            if (g.len * u > 5) label(`${r.selected} MEA ${g.mea.toLocaleString()}${back}`, mid(g), enrY(g.mea) + 1.9, green, 0.55);
+            // Riser where the MEA steps at a fix
+            const prev = run[i - 1];
+            if (prev?.mea && prev.mea !== g.mea) root.add(buildLine([enrToScene(g.a, prev.mea), enrToScene(g.a, g.mea)], CIFP_COLORS.missed.line));
+          }
+          if (enrShow.fixes) {
+            [[g.startsAtFix && i === 0, g.from, g.a], [g.endsAtFix, g.to, g.b]].forEach(([on, key, p]) => {
+              if (!on) return;
+              const alt = Math.max(g.mea || 0, run[i + 1]?.mea || 0);
+              root.add(buildLine([enrToScene(p, enrGroundFt(p)), enrToScene(p, alt)], grey.line, true));
+              const dot = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 12), new THREE.MeshBasicMaterial({ color: key.endsWith('.v') ? 0x38bdf8 : 0xf8fafc }));
+              dot.position.copy(enrToScene(p, alt));
+              root.add(dot);
+              label(enrFixName(key), p, enrY(alt) + 3.6, key.endsWith('.v') ? blue : grey, 0.5);
+            });
+          }
+        }));
+      }
+    }
+
+    function renderEnrRealControls(box, select) {
+      const r = enrReal;
+      const names = Object.keys(r.airways).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      const rows = r.selected ? r.airways[r.selected].runs.flat().map(g => `
+          <div class="flex items-center justify-between gap-2 py-0.5 border-b border-slate-800/70 font-mono-tech">
+            <span class="text-[11px] text-slate-100">${enrFixName(g.from)} → ${enrFixName(g.to)}</span>
+            <span class="text-[10px] text-slate-300">${g.mea ? g.mea.toLocaleString() + '′' : 'none coded'}</span>
+          </div>`).join('') : '<p class="text-[10px] text-slate-400">No airways of this type cross the area.</p>';
+      box.innerHTML = `
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Airways around ${r.id}</div>
+          <select id="enr-airway-select" aria-label="Airway" class="w-full mb-2 bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] text-slate-100 outline-none focus:border-sky-400">
+            ${names.map(n => `<option value="${n}" ${n === r.selected ? 'selected' : ''}>${n} • ${Math.round(r.airways[n].lengthNm)} NM here</option>`).join('')}
+          </select>
+          <div class="mb-2"><div class="flex justify-between text-[9px] uppercase text-slate-500"><span>Segment</span><span>MEA</span></div>${rows}</div>
+          <div class="space-y-2">
+            ${toggleRow('enrr-chart', 'FAA Enroute Chart', 'Off = shaded terrain', '#38bdf8', enrShow.chart)}
+            ${toggleRow('enrr-shelf', 'MEA Shelf', '4 NM each side of centerline', '#10b981', enrShow.shelf)}
+            ${toggleRow('enrr-others', 'Other Airways', 'Thin lines at their MEA', '#0ea5e9', enrShow.others)}
+            ${toggleRow('enrr-fixes', 'Fixes', 'Pillars down to the ground', '#94a3b8', enrShow.fixes)}
+          </div>
+          <p class="mt-2 text-[10px] text-slate-500 leading-snug">Not for navigation. Heights are drawn ${ENR_EXTRA_VERT}× taller than the slider below says. MOCA, MCA and MRA are on the chart, not in the coded data. <a class="text-sky-300 underline" href="https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/ifr/" target="_blank" rel="noopener noreferrer">FAA enroute PDFs ↗</a></p>`;
+      select.add(new Option(r.selected ? `${r.selected} at the MEA` : 'No airway', 'enroute-real'));
+      activeProfile = 'enroute-real';
+      document.getElementById('enr-airway-select').addEventListener('change', e => {
+        r.selected = e.target.value;
+        progress = 0;
+        buildEnrouteStage();
+        renderStageControls();
+        updateAircraftAndTelemetry();
+      });
+      Object.keys(enrShow).forEach(k => document.getElementById(`enrr-${k}`).addEventListener('change', e => {
+        enrShow[k] = e.target.checked;
+        buildEnrouteStage();
+      }));
     }
 
     // =========================================================================
@@ -3236,7 +4038,7 @@
       const select = document.getElementById('active-profile-select');
       select.innerHTML = '';
 
-      if (currentStage === 'departure') {
+      if (currentStage === 'departure' && !isProcStage()) {
         box.innerHTML = `
           <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Departure (TERPS)</div>
           <div class="space-y-2">
@@ -3254,6 +4056,8 @@
             if (e.target.checked && STUDY_DATA[k]) updateStudyCard(k);
           });
         });
+      } else if (currentStage === 'enroute' && enrReal) {
+        renderEnrRealControls(box, select);
       } else if (currentStage === 'enroute') {
         box.innerHTML = `
           <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">En Route (Airways)</div>
@@ -3340,11 +4144,10 @@
         }).join('');
         box.innerHTML = `
           <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">${cifpState.apt} ${b.ap.name}</div>
-          <div class="text-[10px] text-slate-400 mb-2">Transition: ${cifpState.trans || 'vectors to final'} • ${b.s[b.s.length - 1].toFixed(1)} NM drawn</div>
+          <div class="text-[10px] text-slate-400 mb-2">${cifpState.kind === 'sid' ? b.ap.runway.replace('RW', 'RWY ') + ' • ' : ''}Transition: ${cifpState.trans || (cifpState.kind === 'sid' ? 'none' : 'vectors to final')} • ${b.s[b.s.length - 1].toFixed(1)} NM drawn</div>
           <div class="flex gap-2 text-[10px] mb-1.5">
-            <span style="color:${CIFP_COLORS.transition.css}">■ Transition</span>
-            <span style="color:${CIFP_COLORS.final.css}">■ Final</span>
-            <span style="color:${CIFP_COLORS.missed.css}">■ Missed</span>
+            ${(cifpState.kind === 'sid' ? ['runway', 'common', 'enroute', 'vectors'] : ['transition', 'final', 'missed'])
+              .map(k => `<span style="color:${CIFP_COLORS[k].css}">■ ${k[0].toUpperCase() + k.slice(1)}</span>`).join('')}
           </div>
           <div>${rows}</div>`;
         select.add(new Option(`CIFP: ${cifpState.apt} ${b.ap.name}`, 'cifp'));
@@ -3429,10 +4232,14 @@
     let camAnim = null;
     function snapCamera(preset) {
       let pos, target;
-      if (currentStage === 'departure') {
+      if (currentStage === 'departure' && !isProcStage()) {
         if (preset === 'side') { pos = new THREE.Vector3(28, 8, 62); target = new THREE.Vector3(28, 5, 0); }
         else if (preset === 'top') { pos = new THREE.Vector3(28, 82, 0.1); target = new THREE.Vector3(28, 0, 0); }
         else { pos = new THREE.Vector3(-8, 22, 52); target = new THREE.Vector3(24, 4, 0); }
+      } else if (currentStage === 'enroute' && enrReal) {
+        if (preset === 'side') { pos = new THREE.Vector3(0, 16, 118); target = new THREE.Vector3(0, 6, 0); }
+        else if (preset === 'top') { pos = new THREE.Vector3(0, 158, 0.1); target = new THREE.Vector3(0, 0, 0); }
+        else { pos = new THREE.Vector3(26, 62, 92); target = new THREE.Vector3(0, 2, 4); }
       } else if (currentStage === 'enroute') {
         if (preset === 'side') { pos = new THREE.Vector3(0, 12, 68); target = new THREE.Vector3(0, 7, 0); }
         else if (preset === 'top') { pos = new THREE.Vector3(0, 88, 0.1); target = new THREE.Vector3(0, 0, 0); }
@@ -3505,6 +4312,13 @@
     function switchStage(stage) {
       currentStage = stage;
       progress = 0;
+      // Each stage shows its own procedure; Real Terrain keeps whichever one was on screen
+      if (stage === 'departure') cifpState = depProc;
+      else if (stage === 'approach') cifpState = iapProc;
+      else if (stage === 'terrain') cifpState = cifpState || iapProc || depProc;
+      ['departure', 'enroute'].forEach(k => document.getElementById(k === 'departure' ? 'dep-panel' : 'enr-panel').classList.toggle('hidden', stage !== k));
+      document.getElementById('cifp-panel').classList.toggle('hidden', stage === 'departure' || stage === 'enroute');
+      cifpRenderNotes();
       Object.entries(stageRoots).forEach(([k, g]) => g.visible = k === stage);
       document.querySelectorAll('.stage-btn').forEach(b => {
         b.className = b.dataset.stage === stage
@@ -3518,30 +4332,46 @@
         approach: 'Stage 4 • Approach (RWY 27)',
         terrain: `Stage 5 • Real Terrain (${geoProcLabel()})`
       };
+      if (depProc) titles.departure = `Stage 1 • ${depProc.apt} ${depProc.built.ap.name}`;
+      if (enrReal) titles.enroute = `Stage 2 • ${enrReal.chart === 'high' ? 'High' : 'Low'} enroute around ${enrReal.id}`;
       if (cifpState) titles.approach = `Stage 4 • ${cifpState.apt} ${cifpState.built.ap.name}`;
       const isTerrain = stage === 'terrain';
       ground.visible = grid.visible = !isTerrain;
       geoTerrainGroup.visible = isTerrain;
       aircraft.scale.setScalar(isTerrain ? 3 : 1);
       scene.fog.density = isTerrain ? 0.0011 : 0.0032;
-      controls.maxDistance = isTerrain ? 1500 : 240;
-      camera.far = isTerrain ? 5000 : 800;
+      let reach = 1500;
+      if (isTerrain && cifpState) {
+        const size = cifpSceneBounds(cifpState.built).getSize(new THREE.Vector3()).multiplyScalar(UNITS_PER_NM / CIFP_UNITS_PER_NM);
+        if (cifpState.kind === 'sid') {
+          reach = Math.max(1500, size.length() * 3);
+          scene.fog.density = Math.min(0.0011, 0.3 / size.length());
+          aircraft.scale.setScalar(3 * geoLabelScale());
+        }
+      }
+      controls.maxDistance = isTerrain ? reach : 240;
+      camera.near = 0.1;
+      ground.position.y = -0.06;
+      camera.far = isTerrain ? reach * 3.4 : 800;
       camera.updateProjectionMatrix();
       updateDraftBadge();
       ground.scale.setScalar(1);
       document.getElementById('header-subtitle').textContent = titles[stage];
-      if (stage === 'departure') { buildDepartureStage(); updateStudyCard('std200'); }
-      if (stage === 'enroute') { buildEnrouteStage(); updateStudyCard('mea'); }
+      if (stage === 'departure') { buildDepartureStage(); updateStudyCard(depProc ? 'sid' : 'std200'); }
+      if (stage === 'enroute') { buildEnrouteStage(); updateStudyCard(enrReal ? 'enrReal' : 'mea'); }
       if (stage === 'holding') { buildHoldingStage(); updateStudyCard(state.hold.entry); }
       if (stage === 'approach') { buildApproachStage(); updateStudyCard('ils'); }
       if (stage === 'terrain') { enterTerrainStage(); updateStudyCard(cifpState ? 'geoCifp' : 'geo'); }
-      applyChartTransform();
       renderStageControls();
+      plateGeoRefresh();
+      applyChartTransform();
       snapCamera('orbit');
       updateAircraftAndTelemetry();
     }
 
     function getActivePoints() {
+      if (isProcStage() && activeProfile === 'cifp') return cifpPlaybackPoints();
+      if (currentStage === 'enroute' && enrReal) return enrReal.play.pts;
       if (currentStage === 'departure') return activeProfile === 'odp' ? getDepOdpPath() : getDepStdPath();
       if (currentStage === 'enroute') return new THREE.CatmullRomCurve3(getEnroutePath()).getPoints(48);
       if (currentStage === 'holding') return new THREE.CatmullRomCurve3(getHoldingEntryPoints()).getPoints(56);
@@ -3552,7 +4382,6 @@
         const pts = src.map(q => localToScene(q.e, q.n, q.alt));
         return activeProfile === 'geo-missed' ? new THREE.CatmullRomCurve3(pts).getPoints(80) : pts;
       }
-      if (currentStage === 'approach' && activeProfile === 'cifp' && cifpState) return cifpPlaybackPoints();
       if (activeProfile === 'custom' && customProcedure) {
         // Same rotation as buildCustomApproachGroup(), so the aircraft stays on the drawn corridor
         const rot = -THREE.MathUtils.degToRad((Number(customProcedure.courseDeg) || 270) - 270);
@@ -3575,7 +4404,17 @@
       aircraft.lookAt(pts[Math.min(idx + 1, total)]);
 
       let altFt = 0, distText = '0.0 NM', phase = 'CRUISE';
-      if (currentStage === 'departure') {
+      if (isProcStage() && activeProfile === 'cifp') {
+        const m = cifpState.built._play.meta[Math.min(idx + (frac > 0.5 ? 1 : 0), total)] || {};
+        altFt = Math.round(m.alt || 0);
+        distText = `${(m.distNm || 0).toFixed(1)} NM${cifpState.kind === 'sid' ? ' DER' : ''}`;
+        phase = `${(m.seg || '').toUpperCase()}${m.next ? ' → ' + m.next : ''}`;
+      } else if (currentStage === 'enroute' && enrReal) {
+        const m = enrReal.play.meta[Math.min(idx + (frac > 0.5 ? 1 : 0), total)] || {};
+        altFt = Math.round(m.alt || 0);
+        distText = `${(m.distNm || 0).toFixed(0)} NM`;
+        phase = m.mea ? `MEA ${m.mea.toLocaleString()}′ → ${m.next}` : 'NO MEA CODED';
+      } else if (currentStage === 'departure') {
         altFt = Math.round(pos.y / (BASE_VERT_SCALE * verticalExag));
         distText = `${(pos.x / UNITS_PER_NM).toFixed(1)} NM`;
         phase = altFt < 400 ? 'BELOW 400′' : (activeProfile === 'odp' ? 'ODP 300 ft/NM' : 'STD 200 ft/NM');
@@ -3590,7 +4429,7 @@
       } else if (currentStage === 'terrain' && cifpState) {
         const m = geoCifpPlayback().meta[Math.min(idx + (frac > 0.5 ? 1 : 0), total)] || {};
         altFt = Math.round(m.alt || 0);
-        distText = `${(m.distNm || 0).toFixed(1)} NM THR`;
+        distText = `${(m.distNm || 0).toFixed(1)} NM ${cifpState.kind === 'sid' ? 'DER' : 'THR'}`;
         phase = `${(m.seg || '').toUpperCase()}${m.next ? ' → ' + m.next : ''}`;
       } else if (currentStage === 'terrain') {
         altFt = Math.round(pos.y / (BASE_VERT_SCALE * verticalExag));
@@ -3600,11 +4439,6 @@
           const label = geoApproachMeta[Math.min(idx + 1, geoApproachMeta.length - 1)] || '';
           phase = label === 'DA' ? 'DA' : label === 'ILS GS' ? 'ILS GS' : `→ ${label.split(' → ').pop()}`;
         }
-      } else if (currentStage === 'approach' && activeProfile === 'cifp' && cifpState) {
-        const m = cifpState.built._play.meta[Math.min(idx + (frac > 0.5 ? 1 : 0), total)] || {};
-        altFt = Math.round(m.alt || 0);
-        distText = `${(m.distNm || 0).toFixed(1)} NM`;
-        phase = `${(m.seg || '').toUpperCase()}${m.next ? ' → ' + m.next : ''}`;
       } else {
         altFt = Math.round(pos.y / (BASE_VERT_SCALE * verticalExag));
         distText = activeProfile === 'custom' ? `${(Math.hypot(pos.x, pos.z) / UNITS_PER_NM).toFixed(1)} NM` : `${Math.max(0, pos.x / UNITS_PER_NM).toFixed(1)} NM`;
@@ -3701,6 +4535,24 @@
       return chartsIndexPromise;
     }
 
+    const HAS_PATH = ['IAP', 'DP', 'ODP']; // chart codes with a coded 3D path
+    const chartProcId = c => ({ apt: c.faa_ident, proc: c.chart_name, code: c.chart_code, sid: c.sid });
+
+    // Rows of charts.json for an airport typed as FAA or ICAO ident
+    function chartsForAirport(idx, raw) {
+      const airports = idx.airports || {};
+      let apt = raw;
+      if (!airports[apt] && idx.icao && idx.icao[apt]) apt = idx.icao[apt];
+      if (!airports[apt] && apt.length === 4 && apt.startsWith('K')) apt = apt.slice(1);
+      const base = idx.base_url || `https://aeronav.faa.gov/d-tpp/${idx.cycle}/`;
+      return {
+        apt,
+        list: (airports[apt] || []).map(([chart_code, chart_name, pdf_name, code]) => ({
+          faa_ident: apt, chart_code, chart_name, pdf_path: base + pdf_name, sid: (code || '').split('.')[0]
+        }))
+      };
+    }
+
     let fetchedCharts = [];
     async function fetchAirportCharts() {
       const rawApt = document.getElementById('apt-lookup-input').value.trim().toUpperCase();
@@ -3721,28 +4573,16 @@
 
       try {
         const idx = await loadChartsIndex();
-        const airports = idx.airports || {};
-        let apt = rawApt;
-        if (!airports[apt] && idx.icao && idx.icao[apt]) apt = idx.icao[apt];
-        if (!airports[apt] && apt.length === 4 && apt.startsWith('K')) apt = apt.slice(1);
-        const rows = airports[apt] || [];
+        const { apt, list } = chartsForAirport(idx, rawApt);
 
-        if (!rows.length) {
+        if (!list.length) {
           statusEl.textContent = `No d-TPP charts found for ${rawApt} in cycle ${idx.cycle || '?'}.`;
           statusEl.className = 'text-[10px] text-amber-300 leading-snug';
           return;
         }
 
-        const base = idx.base_url || `https://aeronav.faa.gov/d-tpp/${idx.cycle}/`;
-        const list = rows.map(([chart_code, chart_name, pdf_name]) => ({
-          faa_ident: apt,
-          chart_code,
-          chart_name,
-          pdf_path: base + pdf_name
-        }));
-
-        // Approaches first, then airport diagram, departures, arrivals, the rest
-        const order = { IAP: 1, APD: 2, DP: 3, ODP: 4, STAR: 5, STR: 5, MIN: 6 };
+        // Approaches first (departures first on the Departure stage), then airport diagram, arrivals, the rest
+        const order = currentStage === 'departure' ? { DP: 1, ODP: 1, MIN: 2, APD: 3, IAP: 4, STR: 5 } : { IAP: 1, APD: 2, DP: 3, ODP: 4, STAR: 5, STR: 5, MIN: 6 };
         fetchedCharts = list
           .map((c, i) => ({ c, i }))
           .sort((a, b) => ((order[a.c.chart_code] || 9) - (order[b.c.chart_code] || 9)) || (a.i - b.i))
@@ -3804,16 +4644,19 @@
     }
 
     // Build the plate's procedure from the CIFP (needs no PDF), then try to download the PDF to lay it under the path.
-    async function loadChartOnto3D(item, { drape = false } = {}) {
+    async function loadChartOnto3D(item, opts = {}) {
+      const drape = !!opts.drape;
       if (!item || !item.pdf_path) return;
       const statusEl = document.getElementById('apt-lookup-status');
       const name = `${item.faa_ident} ${item.chart_name}`.trim();
-      const setStatus = (t, cls) => { statusEl.textContent = t; statusEl.className = `text-[10px] ${cls} leading-snug`; };
+      const setStatus = (t, cls) => [statusEl, document.getElementById('dep-status')].forEach(el => {
+        el.textContent = t; el.className = `text-[10px] ${cls} leading-snug`;
+      });
       if (drape && currentStage !== 'terrain') switchStage('terrain');
-      let build = null;
-      if (item.chart_code === 'IAP') {
+      let build = opts.built || null;
+      if (HAS_PATH.includes(item.chart_code) && opts.build !== false) {
         setStatus(`Building ${name} from the CIFP…`, 'text-sky-300');
-        build = await buildProcedureForPlate({ apt: item.faa_ident, proc: item.chart_name });
+        build = await buildProcedureForPlate(chartProcId(item));
       }
       setStatus(`${build ? build.msg + ' ' : ''}Downloading the plate…`, 'text-sky-300');
       try {
@@ -3822,7 +4665,7 @@
         setStatus(`${build ? build.msg + ' ' : ''}${plateGeo ? plateGeo.status : 'Plate loaded.'}`, build && !build.ok ? 'text-amber-300' : 'text-emerald-300');
       } catch (err) {
         openPlateIn2D(item);
-        setStatus(`${build ? build.msg + ' ' : ''}The plate PDF couldn't be downloaded into the page (${err.message}), so it isn't under the path. It's open in the 2D viewer: save it with PDF ↗ and upload it below to lay it on the 3D scene.`, 'text-amber-300');
+        setStatus(`${build ? build.msg + ' ' : ''}The plate PDF couldn't be downloaded into the page (${err.message}), so it isn't under the path. It's open in the 2D viewer: save it with PDF ↗ and upload it under Chart Overlay to lay it on the 3D scene.`, 'text-amber-300');
       }
     }
 
@@ -3840,11 +4683,11 @@
       const item = selectedChart();
       if (item && item.pdf_path) document.getElementById('apt-external-link').href = item.pdf_path;
       // Picking an approach plate builds its coded procedure right away; the PDF is only needed for the drape
-      if (item && item.chart_code === 'IAP') {
+      if (item && HAS_PATH.includes(item.chart_code)) {
         const el = document.getElementById('apt-lookup-status');
         el.textContent = `Building ${item.faa_ident} ${item.chart_name} from the CIFP…`;
         el.className = 'text-[10px] text-sky-300 leading-snug';
-        buildProcedureForPlate({ apt: item.faa_ident, proc: item.chart_name }).then(r => {
+        buildProcedureForPlate(chartProcId(item)).then(r => {
           el.textContent = r.ok ? `${r.msg} Press “Load onto 3D” or “Drape on 3D” to lay the plate under it.` : r.msg;
           el.className = `text-[10px] ${r.ok ? 'text-emerald-300' : 'text-amber-300'} leading-snug`;
         });
@@ -3954,7 +4797,7 @@
       if (currentStage === 'terrain') {
         badge.classList.remove('hidden');
         document.getElementById('draft-warning-text').textContent = `NOT FOR NAVIGATION — ${geoProcLabel()}: verify against the current FAA plate`;
-      } else if (cifpState && currentStage === 'approach') {
+      } else if (isProcStage()) {
         badge.classList.remove('hidden');
         const cyc = cifpIndex?.cycle || '';
         document.getElementById('draft-warning-text').textContent = `FAA CIFP ${cyc} — ${cifpState.apt} ${cifpState.built.ap.name} • NOT FOR NAVIGATION`;
@@ -4006,7 +4849,7 @@
       }
 
       customProcedure = parsed;
-      cifpState = null;
+      cifpState = iapProc = null;
       cifpRenderNotes();
       activeProfile = 'custom';
       syncFormFromProcedure(customProcedure);
@@ -4110,7 +4953,8 @@
       }
 
       if (isPlaying) {
-        const cifpLen = activeProfile === 'cifp' && currentStage === 'approach' && cifpState?.built._play?.lengthNm;
+        const cifpLen = (activeProfile === 'cifp' && isProcStage() && cifpState.built._play?.lengthNm)
+          || (currentStage === 'enroute' && enrReal?.play.lengthNm);
         progress += dt * speedMultiplier * (cifpLen ? 1.5 / Math.max(cifpLen, 5) : 0.08);
         if (progress > 1) progress = 0;
         updateAircraftAndTelemetry();
@@ -4125,6 +4969,25 @@
     document.getElementById('cifp-ap-select').addEventListener('change', cifpFillTransitions);
     document.getElementById('cifp-build-btn').addEventListener('click', cifpBuild);
     document.getElementById('cifp-clear-btn').addEventListener('click', cifpClear);
+
+    document.getElementById('dep-apt-btn').addEventListener('click', () => depLoadAirport());
+    document.getElementById('dep-apt-input').addEventListener('keydown', e => { if (e.key === 'Enter') depLoadAirport(); });
+    document.getElementById('dep-proc-select').addEventListener('change', depFillOptions);
+    document.getElementById('dep-load-btn').addEventListener('click', depLoad);
+    document.getElementById('dep-clear-btn').addEventListener('click', depClear);
+    document.getElementById('dep-view-btn').addEventListener('click', () => {
+      const pick = depPicked();
+      if (pick?.item) openPlateIn2D(pick.item);
+      else setDepStatus('The FAA chart index has no plate for this departure.', 'text-amber-300');
+    });
+    ['dep-rwy-select', 'dep-trans-select'].forEach(id => document.getElementById(id).addEventListener('change', () => {
+      // Once a departure is on screen, runway and transition changes redraw it under the same plate
+      if (depProc && depPicked()?.sid === depProc.apId) depBuild();
+    }));
+    document.getElementById('enr-load-btn').addEventListener('click', enrLoad);
+    document.getElementById('enr-center-input').addEventListener('keydown', e => { if (e.key === 'Enter') enrLoad(); });
+    ['enr-chart-select', 'enr-radius-select'].forEach(id => document.getElementById(id).addEventListener('change', () => { if (enrReal) enrLoad(); }));
+    document.getElementById('enr-clear-btn').addEventListener('click', enrClear);
 
     window.onload = function () {
       cifpLoadIndex().catch(() => {
