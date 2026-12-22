@@ -5,10 +5,13 @@ The FAA publishes the Coded Instrument Flight Procedures every 28 days at
 https://aeronav.faa.gov/Upload_313-d/cifp/CIFP_YYMMDD.zip. This script reads
 the FAACIFP18 file in that zip and writes:
 
-  data/cifp/index.json        list of airports that have approaches
+  data/cifp/index.json        list of airports that have approaches or SIDs:
+                              [ident, name, approach count, SID count]
   data/cifp/apt/<IDENT>.json  one file per airport: runways, localizers,
-                              approaches (legs as coded) and every fix those
-                              legs reference, with lat/lon resolved.
+                              approaches and SIDs (legs as coded) and every fix
+                              those legs reference, with lat/lon resolved.
+  data/cifp/airways.json      enroute airways: fixes in order with the coded
+                              minimum altitude of each segment.
 
 The browser turns legs into a 3D path (see buildCifpPath in index.html), so
 this script only extracts and resolves; it does not do geometry.
@@ -127,6 +130,8 @@ class Cifp:
         self.vhf = {}           # (ident, icao) -> (lat, lon)
         self.ndb = {}           # (ident, icao) -> (lat, lon)
         self.procs = {}         # apt -> list of raw PF lines
+        self.sids = {}          # apt -> list of raw PD lines
+        self.airways = {}       # (area, route) -> list of raw ER lines
         self.cycle = None
         for line in lines:
             if line.startswith("HDR01"):
@@ -192,6 +197,10 @@ class Cifp:
                     parse_lat(col(l, 33, 41)), parse_lon(col(l, 42, 51)))
             elif sub == "F" and is_primary(l, 39):
                 self.procs.setdefault(apt, []).append(l)
+            elif sub == "D" and is_primary(l, 39):
+                self.sids.setdefault(apt, []).append(l)
+        elif sec == "E" and l[5] == "R" and is_primary(l, 39):
+            self.airways.setdefault((col(l, 2, 4), col(l, 14, 18).strip()), []).append(l)
         elif sec == "E" and l[5] == "A" and is_primary(l, 22):
             self.enrt_wpts[(col(l, 14, 18).strip(), col(l, 20, 21))] = (
                 parse_lat(col(l, 33, 41)), parse_lon(col(l, 42, 51)))
@@ -323,6 +332,64 @@ def build_leg(c, apt, l, fixes):
     return leg
 
 
+# SID route types (ARINC 424 5.7, col 20) -> part of the departure.
+SID_PARTS = {
+    "1": "runway", "4": "runway", "F": "runway", "T": "runway",
+    "2": "common", "5": "common", "M": "common",
+    "3": "enroute", "6": "enroute", "S": "enroute", "V": "enroute",
+}
+
+
+def build_sids(c, apt, fixes):
+    """SIDs as {ident: {id, runway: {RWxx: legs}, common: {name: legs}, enroute: {name: legs}}}."""
+    sids = {}
+    for l in c.sids.get(apt, []):
+        part = SID_PARTS.get(l[19])
+        if not part:
+            continue  # type 0: engine-out SID
+        ident = col(l, 14, 19).strip()
+        sid = sids.setdefault(ident, {"id": ident, "runway": {}, "common": {}, "enroute": {}})
+        trans = col(l, 21, 25).strip() or "ALL"
+        sid[part].setdefault(trans, []).append(build_leg(c, apt, l, fixes))
+    return dict(sorted(sids.items()))
+
+
+def build_airways(c):
+    """All airways as runs of [point key, MEA, MEA opposite direction, MAA].
+
+    Altitudes belong to the segment that starts at that point. A run ends where
+    the coded route is discontinuous. Names reused outside the lower 48 (PAC,
+    CAN, ...) get the area as a suffix, e.g. "V12 PAC".
+    """
+    points = {}
+    airways = {}
+    for (area, route), lines in sorted(c.airways.items()):
+        name = route if (("USA", route) == (area, route) or ("USA", route) not in c.airways) else f"{route} {area}"
+        if name in airways:
+            name = f"{route} {area}"
+        runs, run = [], []
+        for l in sorted(lines, key=lambda x: col(x, 26, 29)):
+            ident, icao = col(l, 30, 34).strip(), col(l, 35, 36)
+            p = c.resolve("", ident, icao, col(l, 37, 38))
+            if not p or p[0] is None:
+                if len(run) > 1:
+                    runs.append(run)
+                run = []
+                continue
+            key = f"{ident}.{icao}.{p[2][0]}"
+            points[key] = [round(p[0], 5), round(p[1], 5)]
+            run.append([key, parse_alt(col(l, 84, 88)), parse_alt(col(l, 89, 93)), parse_alt(col(l, 94, 98))])
+            if l[40] == "E":  # waypoint description: end of a continuous segment
+                if len(run) > 1:
+                    runs.append(run)
+                run = []
+        if len(run) > 1:
+            runs.append(run)
+        if runs:
+            airways[name] = runs
+    return {"points": points, "airways": airways}
+
+
 def build_airport(c, apt):
     ref = c.airports.get(apt)
     if not ref or ref["lat"] is None:
@@ -349,7 +416,8 @@ def build_airport(c, apt):
             ap["final"].append(leg)
     # Drop approaches that have only transitions (should not happen).
     approaches = {k: v for k, v in approaches.items() if v["final"]}
-    if not approaches:
+    sids = build_sids(c, apt, fixes)
+    if not approaches and not sids:
         return None
     for ap in approaches.values():
         rw = re.match(r"^[A-Z](\d{2}[LRCT]?)", ap["id"])
@@ -362,6 +430,7 @@ def build_airport(c, apt):
         "localizers": locs,
         "fixes": fixes,
         "approaches": dict(sorted(approaches.items())),
+        "sids": sids,
     }
 
 
@@ -414,14 +483,14 @@ def main():
         shutil.rmtree(apt_dir)
     apt_dir.mkdir(parents=True, exist_ok=True)
 
-    wanted = sorted(c.procs) if not args.airports else [a.strip().upper() for a in args.airports.split(",")]
+    wanted = sorted(set(c.procs) | set(c.sids)) if not args.airports else [a.strip().upper() for a in args.airports.split(",")]
     index = []
     for apt in wanted:
         data = build_airport(c, apt)
         if not data:
             continue
         (apt_dir / f"{apt}.json").write_text(json.dumps(data, separators=(",", ":")))
-        index.append([apt, data["name"], len(data["approaches"])])
+        index.append([apt, data["name"], len(data["approaches"]), len(data["sids"])])
 
     meta = {
         "source": "FAA CIFP (FAACIFP18)",
@@ -430,6 +499,9 @@ def main():
         "airports": index,
     }
     (out / "index.json").write_text(json.dumps(meta, separators=(",", ":")))
+    airways = {"cycle": c.cycle, **build_airways(c)}
+    (out / "airways.json").write_text(json.dumps(airways, separators=(",", ":")))
+    print(f"Wrote {len(airways['airways'])} airways", file=sys.stderr)
     print(f"Wrote {len(index)} airports to {out}", file=sys.stderr)
 
 

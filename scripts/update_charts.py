@@ -107,11 +107,16 @@ def build_index(xml_bytes: bytes, fallback_cycle: str):
             pdf_name = (rec.findtext("pdf_name") or "").strip()
             if not pdf_name:
                 continue
-            records.append([
+            row = [
                 (rec.findtext("chart_code") or "").strip(),
                 (rec.findtext("chart_name") or "").strip(),
                 pdf_name,
-            ])
+            ]
+            # Departures carry their computer code (e.g. "BARII3.BARII"), whose
+            # first part is the SID ident used in the CIFP.
+            if row[0] in ("DP", "ODP"):
+                row.append((rec.findtext("faanfd18") or "").strip())
+            records.append(row)
         if not records:
             continue
         airports[apt_id] = records
@@ -124,7 +129,7 @@ def build_index(xml_bytes: bytes, fallback_cycle: str):
         "from_date": root.attrib.get("from_edate", ""),
         "to_date": root.attrib.get("to_edate", ""),
         "base_url": f"{AERONAV_BASE}/{cycle}/",
-        "fields": ["chart_code", "chart_name", "pdf_name"],
+        "fields": ["chart_code", "chart_name", "pdf_name", "computer_code (DP/ODP only)"],
         "icao": icao,
         "airports": airports,
     }

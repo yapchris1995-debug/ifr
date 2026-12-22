@@ -1,4 +1,4 @@
-name: Update FAA CIFP approach data
+name: Update FAA CIFP procedure data
 
 on:
   schedule:
